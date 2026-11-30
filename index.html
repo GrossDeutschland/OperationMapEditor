@@ -73,10 +73,22 @@
     z-index:50;
     flex-wrap:wrap;
   }
+  .title-wrap{
+    display:flex;
+    align-items:baseline;
+    gap:8px;
+    flex-wrap:wrap;
+  }
   #topbar h1{
     font-size:14px; letter-spacing:1.2px; font-weight:700;
     color:var(--olive-bright); margin:0; text-transform:uppercase;
     border-left:3px solid var(--amber); padding-left:8px;
+  }
+  .credit-tag{
+    font-size:10px;
+    color:var(--ink-dim);
+    letter-spacing:0.3px;
+    opacity:0.85;
   }
   .spacer{flex:1;}
   .btn{
@@ -128,7 +140,7 @@
     cursor:pointer;
     display:none;
     box-shadow:0 4px 12px rgba(0,0,0,0.5);
-  } 
+  }
   #pc-sidebar-toggle.visible{ display:block; }
 
   .section-title{
@@ -275,7 +287,8 @@
     padding:10px 16px;
     border-top:1px solid var(--line);
     display:flex;
-    justify-content:flex-end;
+    justify-content:space-between;
+    align-items:center;
     background:#181c13;
   }
 
@@ -285,6 +298,7 @@
   @media (max-width: 860px){
     #topbar{ padding:6px 8px; gap:5px; }
     #topbar h1{ font-size:12px; letter-spacing:0.5px; }
+    .credit-tag{ font-size:9px; }
     .btn{ padding:6px 8px; font-size:11px; }
     #pc-hide-btn, #pc-sidebar-toggle{ display:none !important; }
 
@@ -334,7 +348,10 @@
 
   <!-- 상단 메뉴바 -->
   <div id="topbar">
-    <h1>작전계획 편집기</h1>
+    <div class="title-wrap">
+      <h1>작전계획 편집기</h1>
+      <span class="credit-tag">made by Shosha, Gemini and Claude</span>
+    </div>
     <label class="field">배경
       <select id="bg-select">
         <option value="grid">격자</option>
@@ -450,6 +467,7 @@
         </div>
       </div>
       <div class="modal-footer">
+        <span class="credit-tag">made by Shosha, Gemini and Claude</span>
         <button class="btn primary" id="tutorial-close-btn">확인</button>
       </div>
     </div>
@@ -463,7 +481,6 @@ const wrap = document.getElementById('canvas-wrap');
 const stage = document.getElementById('canvas-stage');
 const W = canvas.width, H = canvas.height;
 
-// 1. 시인성을 높인 전술 색상 팔레트
 const COLORS = {
   friendly: '#3d7ec2',
   friendlyDark: '#1b3d63',
@@ -535,7 +552,6 @@ function zoomAt(factor, centerX, centerY){
   applyTransform();
 }
 
-// 화면 잠금 토글
 const lockBtn = document.getElementById('screen-lock-btn');
 const lockToast = document.getElementById('lock-toast');
 const zoomInBtn = document.getElementById('zoom-in');
@@ -556,7 +572,6 @@ zoomInBtn.addEventListener('click', () => zoomAt(1.25));
 zoomOutBtn.addEventListener('click', () => zoomAt(0.8));
 zoomResetBtn.addEventListener('click', () => { if(!view.locked) fitCanvasToScreen(); });
 
-// 튜토리얼 모달 열기/닫기
 const tutorialModal = document.getElementById('tutorial-modal');
 document.getElementById('tutorial-btn').addEventListener('click', () => {
   tutorialModal.classList.add('open');
@@ -571,7 +586,6 @@ tutorialModal.addEventListener('click', e => {
   if(e.target === tutorialModal) tutorialModal.classList.remove('open');
 });
 
-// PC 사이드바 접기/펼치기
 const sidebar = document.getElementById('sidebar');
 const pcSidebarToggle = document.getElementById('pc-sidebar-toggle');
 document.getElementById('pc-collapse-btn').addEventListener('click', () => {
@@ -996,7 +1010,7 @@ function drawBranchIcon(c, type, w, h, scale){
   }
 }
 
-// ---------- Arrows & Defense Lines (고대비 외곽선 후광 적용) ----------
+// ---------- Arrows & Defense Lines ----------
 function vsub(a,b){ return {x:a.x-b.x, y:a.y-b.y}; }
 function vnorm(v){ const l=Math.hypot(v.x,v.y)||1; return {x:v.x/l, y:v.y/l}; }
 function pathLength(points){
@@ -1081,7 +1095,6 @@ function drawMoveArrow(points, side){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 밝은 외곽 후광 (어두운 지도 위에서도 선명하게 구분)
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
   ctx.lineWidth = 7.5;
   ctx.beginPath();
@@ -1095,7 +1108,6 @@ function drawMoveArrow(points, side){
   ctx.lineTo(tip.x - headLen * Math.cos(ang + Math.PI/7), tip.y - headLen * Math.sin(ang + Math.PI/7));
   ctx.stroke();
 
-  // 본선 및 화살촉
   ctx.strokeStyle = lineColor;
   ctx.lineWidth = 3.8;
   ctx.beginPath();
@@ -1152,7 +1164,6 @@ function drawAttackArrow(points, side){
   for(let i=rightPts.length-1;i>=0;i--) ctx.lineTo(rightPts[i].x, rightPts[i].y);
   ctx.closePath();
 
-  // 밝은 흰색 테두리 후광으로 어두운 지도에서도 명확히 분리
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
   ctx.lineWidth = 5.5;
   ctx.stroke();
@@ -1175,7 +1186,6 @@ function drawDefenseLine(points, side, flip){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 1단계: 흰색 외곽 후광 (주선 + 방어 톱니)
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
   ctx.lineWidth = 7.5;
   ctx.beginPath();
@@ -1190,7 +1200,6 @@ function drawDefenseLine(points, side, flip){
     ctx.stroke();
   });
 
-  // 2단계: 선명한 진영 색상 본선 + 톱니
   ctx.strokeStyle = lineColor;
   ctx.lineWidth = 3.8;
   ctx.beginPath();
@@ -1213,7 +1222,6 @@ function render(){
   else if(state.bgMode==='blank') drawBlank();
   else drawImageBg();
 
-  // Layer 1: 화살표 및 방어선
   state.objects.forEach(o=>{
     if(o.kind==='arrow'){
       if(o.style==='move') drawMoveArrow(o.points, o.side);
@@ -1229,14 +1237,12 @@ function render(){
     else if(o.style==='defense') drawDefenseLine(o.points, o.side, o.flip);
   }
 
-  // Layer 2: 부대 심볼 (화살표 위에 선명하게 표시)
   state.objects.forEach(o=>{
     if(o.kind==='unit'){
       drawUnitSymbol(ctx, o.x, o.y, 1, o.type, o.side, {name:o.name, echelon:o.echelon}, false);
     }
   });
 
-  // Layer 3: 텍스트 라벨
   state.objects.forEach(o=>{
     if(o.kind==='text'){
       ctx.save();
@@ -1375,7 +1381,6 @@ function handlePointerStart(clientX, clientY){
       lastTapTime = now;
       lastTapObj = hit;
 
-      // 2. 방어선 2번 연속 클릭/탭 시 즉시 방향 반전
       if(isDoubleTap){
         dragging = null;
         if(hit.kind === 'arrow' && hit.style === 'defense'){
