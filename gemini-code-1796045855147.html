@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>작전계획 지도 편집기</title>
+<style>
+  :root{
+    --bg-deep:#14170f;
+    --bg-panel:rgba(28, 33, 22, 0.94);
+    --bg-panel-2:#232919;
+    --line:#3a4230;
+    --ink:#e7e3d3;
+    --ink-dim:#9aa189;
+    --olive:#6b7a4a;
+    --olive-bright:#9db56a;
+    --friendly:#3d6f9e;
+    --friendly-dark:#274a6b;
+    --enemy:#b0433c;
+    --enemy-dark:#7c2e29;
+    --amber:#c99a3b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; width:100%; height:100%;
+    background:var(--bg-deep);
+    color:var(--ink);
+    font-family:'Consolas','Menlo','Malgun Gothic',monospace;
+    overflow:hidden;
+    overscroll-behavior:none;
+  }
+  #app{
+    position:relative;
+    width:100vw;
+    height:100dvh;
+    overflow:hidden;
+  }
+
+  /* 전체 화면 자유 이동 지도 뷰포트 */
+  #canvas-wrap{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:repeating-linear-gradient(45deg, #0f120b 0 2px, #14170f 2px 40px);
+    touch-action:none;
+    z-index:1;
+  }
+  #canvas-stage{
+    position:absolute;
+    left:0; top:0;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  #canvas{
+    display:block;
+    background:#e9e6da;
+    box-shadow:0 0 0 2px var(--line), 0 16px 50px rgba(0,0,0,.65);
+    cursor:crosshair;
+    touch-action:none;
+  }
+
+  /* 상단 플로팅 바 */
+  #topbar{
+    position:fixed;
+    top:0; left:0; right:0;
+    display:flex; align-items:center; gap:8px;
+    padding:8px 12px;
+    background:var(--bg-panel);
+    backdrop-filter:blur(6px);
+    border-bottom:1px solid var(--line);
+    z-index:50;
+    flex-wrap:wrap;
+  }
+  #topbar h1{
+    font-size:14px; letter-spacing:1.2px; font-weight:700;
+    color:var(--olive-bright); margin:0; text-transform:uppercase;
+    border-left:3px solid var(--amber); padding-left:8px;
+  }
+  .spacer{flex:1;}
+  .btn{
+    background:var(--bg-panel-2); color:var(--ink);
+    border:1px solid var(--line); border-radius:4px;
+    padding:6px 10px; font-size:12px; font-family:inherit;
+    cursor:pointer; letter-spacing:0.3px;
+    transition:border-color .15s, color .15s, background .15s;
+    white-space:nowrap;
+  }
+  .btn:hover, .btn:active{ border-color:var(--olive-bright); color:var(--olive-bright); }
+  .btn.primary{ background:var(--amber); color:#20220f; border-color:var(--amber); font-weight:700;}
+  .btn.help-btn{ border-color:var(--olive-bright); color:var(--olive-bright); font-weight:700; }
+  .btn.danger:hover, .btn.danger:active{ border-color:var(--enemy); color:var(--enemy); }
+  select, input[type=file]{
+    background:var(--bg-panel-2); color:var(--ink); border:1px solid var(--line);
+    border-radius:4px; padding:5px 8px; font-family:inherit; font-size:12px;
+  }
+  label.field{ font-size:11px; color:var(--ink-dim); display:flex; align-items:center; gap:5px;}
+
+  /* PC 플로팅 사이드바 */
+  #sidebar{
+    position:fixed;
+    top:52px; left:10px; bottom:10px;
+    width:215px;
+    background:var(--bg-panel);
+    backdrop-filter:blur(6px);
+    border:1px solid var(--line);
+    border-radius:8px;
+    overflow-y:auto;
+    padding:12px;
+    z-index:40;
+    box-shadow:0 8px 28px rgba(0,0,0,0.55);
+    transition:transform 0.22s ease;
+  }
+  #sidebar.pc-collapsed{
+    transform:translateX(calc(-100% - 16px));
+  }
+  #pc-sidebar-toggle{
+    position:fixed;
+    top:60px; left:10px;
+    z-index:45;
+    background:var(--bg-panel);
+    color:var(--amber);
+    border:1px solid var(--amber);
+    border-radius:6px;
+    padding:6px 10px;
+    font-size:12px; font-weight:700;
+    cursor:pointer;
+    display:none;
+    box-shadow:0 4px 12px rgba(0,0,0,0.5);
+  }
+  #pc-sidebar-toggle.visible{ display:block; }
+
+  .section-title{
+    font-size:10px; color:var(--olive-bright); letter-spacing:1.5px;
+    text-transform:uppercase; margin:14px 0 8px; padding-bottom:4px;
+    border-bottom:1px solid var(--line);
+  }
+  .section-title:first-child{ margin-top:0; }
+
+  .toolgrid{ display:flex; flex-direction:column; gap:5px; }
+  .tool-btn{
+    display:flex; align-items:center; gap:8px;
+    background:var(--bg-panel-2); border:1px solid var(--line);
+    color:var(--ink); border-radius:4px; padding:8px 10px;
+    cursor:pointer; font-size:12px; font-family:inherit; text-align:left;
+  }
+  .tool-btn:hover{ border-color:var(--olive-bright); }
+  .tool-btn.active{ border-color:var(--amber); background:#2a2410; color:var(--amber); font-weight:700; }
+
+  .side-toggle{ display:flex; gap:6px; }
+  .side-toggle button{
+    flex:1; padding:8px 0; border-radius:4px; border:1px solid var(--line);
+    background:var(--bg-panel-2); color:var(--ink-dim); cursor:pointer; font-family:inherit; font-size:12px; font-weight:700;
+  }
+  .side-toggle button.active-friendly{ background:var(--friendly); border-color:var(--friendly); color:#fff; }
+  .side-toggle button.active-enemy{ background:var(--enemy); border-color:var(--enemy); color:#fff; }
+
+  .unit-btn{
+    display:flex; align-items:center; gap:8px;
+    background:var(--bg-panel-2); border:1px solid var(--line); border-radius:4px;
+    padding:6px 8px; margin-bottom:5px; cursor:pointer; font-size:12px;
+  }
+  .unit-btn:hover{ border-color:var(--olive-bright); }
+  .unit-btn.active{ border-color:var(--amber); background:#2a2410; color:var(--amber); font-weight:700; }
+  .unit-btn canvas{ flex-shrink:0; }
+
+  #echelon-select{ width:100%; }
+
+  /* 우측 하단 줌 & 화면 잠금 컨트롤 */
+  #zoom-controls{
+    position:fixed; right:14px; bottom:14px;
+    display:flex; flex-direction:column; gap:6px; z-index:45;
+  }
+  #zoom-controls button{
+    min-width:42px; height:40px; padding:0 8px; border-radius:8px;
+    background:var(--bg-panel); color:var(--ink);
+    border:1px solid var(--line); font-size:15px; font-weight:700;
+    cursor:pointer; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 3px 10px rgba(0,0,0,0.5);
+  }
+  #zoom-controls button:active{ border-color:var(--amber); color:var(--amber); }
+  #zoom-controls button.locked-active{
+    background:#3d1c1a;
+    border-color:#e05a50;
+    color:#ff9e96;
+  }
+
+  /* 선택된 객체 빠른 편집 바 */
+  #selection-bar{
+    position:fixed; top:56px; left:50%; transform:translateX(-50%);
+    background:var(--bg-panel); border:1px solid var(--amber);
+    border-radius:8px; padding:6px 10px;
+    display:none; align-items:center; gap:8px; z-index:48;
+    box-shadow:0 4px 16px rgba(0,0,0,0.6);
+  }
+  #selection-bar.visible{ display:flex; }
+  #selection-bar span{ font-size:11px; color:var(--amber); font-weight:700; }
+
+  /* 화면 잠금 배지 */
+  #lock-toast{
+    position:fixed; top:56px; right:14px;
+    background:rgba(176, 67, 60, 0.92); color:#fff;
+    padding:5px 10px; border-radius:6px; font-size:11px; font-weight:700;
+    display:none; z-index:46;
+    box-shadow:0 2px 8px rgba(0,0,0,0.4);
+  }
+  #lock-toast.visible{ display:block; }
+
+  /* 튜토리얼 모달 */
+  #tutorial-modal{
+    position:fixed;
+    inset:0;
+    background:rgba(10, 12, 8, 0.78);
+    backdrop-filter:blur(4px);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+    z-index:100;
+  }
+  #tutorial-modal.open{ display:flex; }
+  .modal-card{
+    background:#1c2116;
+    border:1px solid var(--amber);
+    border-radius:10px;
+    max-width:540px;
+    width:100%;
+    max-height:85dvh;
+    display:flex;
+    flex-direction:column;
+    box-shadow:0 16px 48px rgba(0,0,0,0.8);
+    overflow:hidden;
+  }
+  .modal-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:12px 16px;
+    background:#232919;
+    border-bottom:1px solid var(--line);
+  }
+  .modal-header h2{
+    margin:0;
+    font-size:15px;
+    color:var(--amber);
+    letter-spacing:0.5px;
+  }
+  .modal-body{
+    padding:14px 16px;
+    overflow-y:auto;
+    font-size:12.5px;
+    line-height:1.6;
+    color:var(--ink);
+  }
+  .tut-item{
+    background:#232919;
+    border:1px solid var(--line);
+    border-left:3px solid var(--olive-bright);
+    border-radius:6px;
+    padding:10px 12px;
+    margin-bottom:10px;
+  }
+  .tut-item h3{
+    margin:0 0 4px;
+    font-size:13px;
+    color:var(--olive-bright);
+  }
+  .tut-item p{
+    margin:0;
+    color:#dcd8c8;
+    font-size:12px;
+  }
+  .modal-footer{
+    padding:10px 16px;
+    border-top:1px solid var(--line);
+    display:flex;
+    justify-content:flex-end;
+    background:#181c13;
+  }
+
+  #drawer-toggle{ display:none; }
+
+  /* 모바일 최적화 하단 서랍 */
+  @media (max-width: 860px){
+    #topbar{ padding:6px 8px; gap:5px; }
+    #topbar h1{ font-size:12px; letter-spacing:0.5px; }
+    .btn{ padding:6px 8px; font-size:11px; }
+    #pc-hide-btn, #pc-sidebar-toggle{ display:none !important; }
+
+    #sidebar{
+      top:auto; left:0; right:0; bottom:0;
+      width:100%; max-height:50dvh;
+      border-radius:14px 14px 0 0;
+      border-left:none; border-right:none; border-bottom:none;
+      border-top:2px solid var(--amber);
+      padding:8px 12px 18px;
+      transform:translateY(0);
+    }
+    #sidebar.collapsed{
+      transform:translateY(calc(100% - 42px));
+    }
+    #drawer-toggle{
+      display:flex; align-items:center; justify-content:space-between;
+      width:100%; background:none; border:none; color:var(--amber);
+      font-family:inherit; font-size:12px; font-weight:700;
+      padding:3px 0 10px; cursor:pointer;
+    }
+    .toolgrid{
+      display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;
+    }
+    .tool-btn{
+      justify-content:center; text-align:center; padding:9px 4px; font-size:11px;
+    }
+    #unit-palette{
+      display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;
+    }
+    .unit-btn{
+      flex-direction:column; justify-content:center; text-align:center;
+      margin-bottom:0; padding:6px 4px; gap:4px; font-size:11px;
+    }
+    #zoom-controls{ bottom:52px; right:10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 100% 전체 화면 지도 컨테이너 -->
+  <div id="canvas-wrap">
+    <div id="canvas-stage">
+      <canvas id="canvas" width="1400" height="900"></canvas>
+    </div>
+  </div>
+
+  <!-- 상단 메뉴바 -->
+  <div id="topbar">
+    <h1>작전계획 편집기</h1>
+    <label class="field">배경
+      <select id="bg-select">
+        <option value="grid">격자</option>
+        <option value="blank">백지</option>
+        <option value="image">이미지</option>
+      </select>
+    </label>
+    <input type="file" id="bg-file" accept="image/*" style="display:none;">
+    <div class="spacer"></div>
+    <button class="btn help-btn" id="tutorial-btn">? 도움말</button>
+    <button class="btn" id="undo-btn">↶ 실행취소</button>
+    <button class="btn danger" id="clear-btn">초기화</button>
+    <button class="btn primary" id="export-btn">PNG 저장</button>
+  </div>
+
+  <!-- 선택된 개체 빠른 조작 바 -->
+  <div id="selection-bar">
+    <span id="sel-label">선택됨</span>
+    <button class="btn" id="sel-edit-btn">수정</button>
+    <button class="btn" id="sel-flip-btn" style="display:none;">방어선 반전 ⇄</button>
+    <button class="btn danger" id="sel-del-btn">삭제</button>
+  </div>
+
+  <!-- 화면 잠금 배지 -->
+  <div id="lock-toast">🔒 화면 잠금 중 (지도 이동/확대 고정)</div>
+
+  <!-- PC용 사이드바 열기 버튼 -->
+  <button id="pc-sidebar-toggle">▶ 도구 열기</button>
+
+  <!-- 도구 패널 (PC: 좌측 플로팅 / 모바일: 하단 서랍) -->
+  <div id="sidebar">
+    <button id="drawer-toggle">
+      <span id="active-status-text">도구: 선택/이동 (아군 · 중대)</span>
+      <span id="drawer-arrow">▼ 접기</span>
+    </button>
+
+    <div style="display:flex; justify-content:space-between; align-items:center;" id="pc-hide-btn">
+      <span class="section-title" style="margin:0; border:none;">진영 & 제대</span>
+      <button class="btn" id="pc-collapse-btn" style="padding:2px 6px; font-size:10px;">◀ 숨기기</button>
+    </div>
+
+    <div style="display:flex; gap:6px; align-items:center; margin-top:6px;">
+      <div class="side-toggle" style="flex:1.4;">
+        <button id="side-friendly" class="active-friendly">아군</button>
+        <button id="side-enemy">적군</button>
+      </div>
+      <select id="echelon-select" style="flex:1;">
+        <option value="분대">분대</option>
+        <option value="소대">소대</option>
+        <option value="중대" selected>중대</option>
+        <option value="대대">대대</option>
+        <option value="연대">연대</option>
+        <option value="여단">여단</option>
+        <option value="사단">사단</option>
+        <option value="군단">군단</option>
+      </select>
+    </div>
+
+    <div class="section-title">전술 도구</div>
+    <div class="toolgrid">
+      <button class="tool-btn active" data-tool="select">▤ 선택/이동</button>
+      <button class="tool-btn" data-tool="pan">✋ 지도 이동</button>
+      <button class="tool-btn" data-tool="move-arrow">→ 이동</button>
+      <button class="tool-btn" data-tool="attack-arrow">➤ 공격</button>
+      <button class="tool-btn" data-tool="defense-line">⊢ 방어선</button>
+      <button class="tool-btn" data-tool="text">T 텍스트</button>
+      <button class="tool-btn" data-tool="erase">✕ 지우개</button>
+    </div>
+
+    <div class="section-title">병과 배치 (선택 후 지도 터치)</div>
+    <div id="unit-palette"></div>
+  </div>
+
+  <!-- 우측 하단 줌 & 화면 잠금 컨트롤 -->
+  <div id="zoom-controls">
+    <button id="screen-lock-btn" title="화면 이동/확대 잠금 전환">🔓</button>
+    <button id="zoom-in" title="확대">+</button>
+    <button id="zoom-out" title="축소">−</button>
+    <button id="zoom-reset" title="중앙 맞춤" style="font-size:11px;">맞춤</button>
+  </div>
+
+  <!-- 튜토리얼 모달 -->
+  <div id="tutorial-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>작전계획 지도 편집기 사용 가이드</h2>
+        <button class="btn" id="tutorial-close-x" style="padding:3px 8px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tut-item">
+          <h3>1. 부대 배치 및 부대명 입력</h3>
+          <p>진영(<b>아군/적군</b>)과 <b>제대(분대~군단)</b>를 고른 뒤 원하는 <b>병과</b>를 선택하고 지도를 클릭/터치하면 부대가 배치됩니다.<br>
+          <b>선택/이동(▤)</b> 상태에서 부대를 <b>2번 연속 클릭(더블 탭)</b>하거나 상단의 <b>[수정]</b> 버튼을 누르면 부대명을 입력할 수 있습니다.</p>
+        </div>
+        <div class="tut-item">
+          <h3>2. 이동·공격 화살표 및 방어선 그리기</h3>
+          <p><b>→ 이동</b>, <b>➤ 공격</b>, <b>⊢ 방어선</b> 도구를 선택하고 지도 위를 드래그해 자유롭게 선을 그립니다.<br>
+          • 화살표는 항상 <b>부대 심볼 아래 레이어</b>에 그려져 부대를 가리지 않습니다.<br>
+          • <b>방어선</b>은 지도에 배치된 적군 위치를 감지해 톱니 방향이 자동으로 적을 향하며, <b>선택/이동(▤)</b> 상태에서 방어선을 <b>2번 연속 클릭(더블 탭)</b>하면 방향이 즉시 반전됩니다.</p>
+        </div>
+        <div class="tut-item">
+          <h3>3. 지도 자유 이동 및 확대/축소</h3>
+          <p>• <b>PC:</b> 마우스 휠로 확대/축소하며, 빈 배경 드래그, <b>우클릭 드래그</b>, 또는 <b>스페이스바 + 드래그</b>로 지도를 자유롭게 이동합니다. 좌측 도구창은 <b>[◀ 숨기기]</b>로 접을 수 있습니다.<br>
+          • <b>모바일:</b> <b>두 손가락</b>으로 지도를 확대/축소 및 이동할 수 있으며, <b>✋ 지도 이동</b> 도구를 누르면 한 손가락으로도 지도를 움직일 수 있습니다.</p>
+        </div>
+        <div class="tut-item">
+          <h3>4. 화면 잠금 (🔒) 편의 기능</h3>
+          <p>우측 하단의 <b>🔓 버튼</b>을 눌러 <b>🔒 화면 잠금</b>으로 전환하면 지도의 이동 및 확대/축소가 고정됩니다. 모바일에서 작전선을 긋거나 부대를 정밀하게 배치할 때 화면이 밀리는 것을 방지합니다.</p>
+        </div>
+        <div class="tut-item" style="margin-bottom:0;">
+          <h3>5. 배경 지도 업로드 및 이미지 저장</h3>
+          <p>상단 <b>배경 → 이미지</b>를 선택해 실제 작전 지도 이미지를 불러올 수 있으며, 작성이 끝나면 <b>[PNG 저장]</b>으로 결과물을 내려받습니다. (단축키: <b>Ctrl+Z</b> 실행취소, <b>Delete</b> 삭제)</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn primary" id="tutorial-close-btn">확인</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('canvas-wrap');
+const stage = document.getElementById('canvas-stage');
+const W = canvas.width, H = canvas.height;
+
+// 1. 시인성을 높인 전술 색상 팔레트
+const COLORS = {
+  friendly: '#3d7ec2',
+  friendlyDark: '#1b3d63',
+  friendlyLine: '#2563ab',
+  enemy: '#d64940',
+  enemyDark: '#7a1f1a',
+  enemyLine: '#c9342b',
+  paper: '#e9e6da',
+  grid: '#c9c4ac'
+};
+
+const UNIT_TYPES = [
+  {key:'infantry', label:'보병'},
+  {key:'mech',      label:'기계화보병'},
+  {key:'armor',     label:'기갑'},
+  {key:'artillery', label:'포병'},
+  {key:'aa',        label:'대공'},
+  {key:'engineer',  label:'공병'},
+  {key:'recon',     label:'정찰'},
+  {key:'aviation',  label:'항공'},
+  {key:'medical',   label:'의무'},
+  {key:'logistics', label:'보급/정비'},
+  {key:'hq',        label:'지휘부'},
+];
+
+const ECHELON_DEF = {
+  '분대': {type:'dot', n:1},
+  '소대': {type:'dot', n:3},
+  '중대': {type:'bar', n:1},
+  '대대': {type:'bar', n:2},
+  '연대': {type:'bar', n:3},
+  '여단': {type:'x',   n:1},
+  '사단': {type:'x',   n:2},
+  '군단': {type:'x',   n:3},
+};
+
+// ---------- Viewport Pan, Zoom & Screen Lock ----------
+let view = { scale: 1, tx: 0, ty: 0, locked: false };
+let spacePressed = false;
+
+function applyTransform(){
+  stage.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`;
+}
+
+function fitCanvasToScreen(){
+  const isMobile = window.innerWidth <= 860;
+  const topOffset = 48;
+  const leftOffset = isMobile ? 0 : 225;
+  const availW = window.innerWidth - leftOffset;
+  const availH = window.innerHeight - topOffset;
+
+  const sx = (availW - 24) / W;
+  const sy = (availH - 24) / H;
+  view.scale = Math.max(0.2, Math.min(sx, sy, 1));
+  view.tx = leftOffset + (availW - W * view.scale) / 2;
+  view.ty = topOffset + (availH - H * view.scale) / 2;
+  applyTransform();
+}
+
+function zoomAt(factor, centerX, centerY){
+  if(view.locked) return;
+  const cx = centerX !== undefined ? centerX : window.innerWidth / 2;
+  const cy = centerY !== undefined ? centerY : window.innerHeight / 2;
+  const newScale = Math.min(4.0, Math.max(0.15, view.scale * factor));
+  const ratio = newScale / view.scale;
+  view.tx = cx - (cx - view.tx) * ratio;
+  view.ty = cy - (cy - view.ty) * ratio;
+  view.scale = newScale;
+  applyTransform();
+}
+
+// 화면 잠금 토글
+const lockBtn = document.getElementById('screen-lock-btn');
+const lockToast = document.getElementById('lock-toast');
+const zoomInBtn = document.getElementById('zoom-in');
+const zoomOutBtn = document.getElementById('zoom-out');
+const zoomResetBtn = document.getElementById('zoom-reset');
+
+lockBtn.addEventListener('click', () => {
+  view.locked = !view.locked;
+  lockBtn.textContent = view.locked ? '🔒' : '🔓';
+  lockBtn.classList.toggle('locked-active', view.locked);
+  lockToast.classList.toggle('visible', view.locked);
+  zoomInBtn.style.opacity = view.locked ? '0.4' : '1';
+  zoomOutBtn.style.opacity = view.locked ? '0.4' : '1';
+  zoomResetBtn.style.opacity = view.locked ? '0.4' : '1';
+});
+
+zoomInBtn.addEventListener('click', () => zoomAt(1.25));
+zoomOutBtn.addEventListener('click', () => zoomAt(0.8));
+zoomResetBtn.addEventListener('click', () => { if(!view.locked) fitCanvasToScreen(); });
+
+// 튜토리얼 모달 열기/닫기
+const tutorialModal = document.getElementById('tutorial-modal');
+document.getElementById('tutorial-btn').addEventListener('click', () => {
+  tutorialModal.classList.add('open');
+});
+document.getElementById('tutorial-close-btn').addEventListener('click', () => {
+  tutorialModal.classList.remove('open');
+});
+document.getElementById('tutorial-close-x').addEventListener('click', () => {
+  tutorialModal.classList.remove('open');
+});
+tutorialModal.addEventListener('click', e => {
+  if(e.target === tutorialModal) tutorialModal.classList.remove('open');
+});
+
+// PC 사이드바 접기/펼치기
+const sidebar = document.getElementById('sidebar');
+const pcSidebarToggle = document.getElementById('pc-sidebar-toggle');
+document.getElementById('pc-collapse-btn').addEventListener('click', () => {
+  sidebar.classList.add('pc-collapsed');
+  pcSidebarToggle.classList.add('visible');
+});
+pcSidebarToggle.addEventListener('click', () => {
+  sidebar.classList.remove('pc-collapsed');
+  pcSidebarToggle.classList.remove('visible');
+});
+
+// ---------- App State ----------
+let state = {
+  bgMode: 'grid',
+  bgImage: null,
+  side: 'friendly',
+  echelon: '중대',
+  tool: 'select',
+  unitType: null,
+  objects: [],
+  selectedId: null,
+};
+let nextId = 1;
+
+// ---------- Mobile Drawer & Status ----------
+const drawerToggle = document.getElementById('drawer-toggle');
+const drawerArrow = document.getElementById('drawer-arrow');
+const statusText = document.getElementById('active-status-text');
+
+drawerToggle.addEventListener('click', () => {
+  sidebar.classList.toggle('collapsed');
+  drawerArrow.textContent = sidebar.classList.contains('collapsed') ? '▲ 펼치기' : '▼ 접기';
+});
+
+function updateStatusLabel(){
+  const sideStr = state.side === 'friendly' ? '아군' : '적군';
+  const toolNames = {
+    'select':'선택/이동', 'pan':'지도 이동', 'move-arrow':'이동 화살표',
+    'attack-arrow':'공격 화살표', 'defense-line':'방어선',
+    'text':'텍스트', 'erase':'지우개'
+  };
+  let tName = toolNames[state.tool] || '';
+  if(state.tool === 'place-unit' && state.unitType){
+    const u = UNIT_TYPES.find(x => x.key === state.unitType);
+    tName = (u ? u.label : '부대') + ' 배치';
+  }
+  statusText.textContent = `도구: ${tName} (${sideStr} · ${state.echelon})`;
+  canvas.style.cursor = (state.tool === 'pan') ? 'grab' : (state.tool === 'select' ? 'default' : 'crosshair');
+}
+
+// ---------- UI: unit palette ----------
+const paletteEl = document.getElementById('unit-palette');
+UNIT_TYPES.forEach(u => {
+  const btn = document.createElement('div');
+  btn.className = 'unit-btn';
+  btn.dataset.key = u.key;
+  const mini = document.createElement('canvas');
+  mini.width = 44; mini.height = 30;
+  btn.appendChild(mini);
+  const span = document.createElement('span');
+  span.textContent = u.label;
+  btn.appendChild(span);
+  btn.addEventListener('click', () => {
+    state.unitType = u.key;
+    state.tool = 'place-unit';
+    document.querySelectorAll('.unit-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+    updateStatusLabel();
+    if(window.innerWidth <= 860){
+      sidebar.classList.add('collapsed');
+      drawerArrow.textContent = '▲ 펼치기';
+    }
+  });
+  paletteEl.appendChild(btn);
+  drawUnitSymbol(mini.getContext('2d'), 22, 15, 0.55, u.key, state.side, null, true);
+});
+
+function refreshPaletteColors(){
+  document.querySelectorAll('.unit-btn').forEach(btn=>{
+    const key = btn.dataset.key;
+    const mini = btn.querySelector('canvas');
+    const c = mini.getContext('2d');
+    c.clearRect(0,0,mini.width,mini.height);
+    drawUnitSymbol(c, 22, 15, 0.55, key, state.side, null, true);
+  });
+  updateStatusLabel();
+}
+
+// ---------- UI: tools ----------
+document.querySelectorAll('.tool-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    state.tool = btn.dataset.tool;
+    state.unitType = null;
+    document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.unit-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    updateStatusLabel();
+    if(window.innerWidth <= 860 && state.tool !== 'select' && state.tool !== 'pan'){
+      sidebar.classList.add('collapsed');
+      drawerArrow.textContent = '▲ 펼치기';
+    }
+  });
+});
+
+document.getElementById('side-friendly').addEventListener('click', ()=>{
+  state.side='friendly';
+  document.getElementById('side-friendly').classList.add('active-friendly');
+  document.getElementById('side-enemy').classList.remove('active-enemy');
+  refreshPaletteColors();
+});
+document.getElementById('side-enemy').addEventListener('click', ()=>{
+  state.side='enemy';
+  document.getElementById('side-enemy').classList.add('active-enemy');
+  document.getElementById('side-friendly').classList.remove('active-friendly');
+  refreshPaletteColors();
+});
+document.getElementById('echelon-select').addEventListener('change', e=>{
+  state.echelon = e.target.value;
+  updateStatusLabel();
+});
+
+// ---------- Selection Quick Bar ----------
+const selBar = document.getElementById('selection-bar');
+const selEditBtn = document.getElementById('sel-edit-btn');
+const selFlipBtn = document.getElementById('sel-flip-btn');
+const selDelBtn = document.getElementById('sel-del-btn');
+
+function updateSelectionBar(){
+  const obj = state.objects.find(o => o.id === state.selectedId);
+  if(!obj){
+    selBar.classList.remove('visible');
+    return;
+  }
+  selBar.classList.add('visible');
+  selEditBtn.style.display = (obj.kind === 'unit' || obj.kind === 'text') ? 'inline-block' : 'none';
+  selFlipBtn.style.display = (obj.kind === 'arrow' && obj.style === 'defense') ? 'inline-block' : 'none';
+}
+
+selEditBtn.addEventListener('click', () => {
+  const obj = state.objects.find(o => o.id === state.selectedId);
+  if(obj) editObject(obj);
+});
+selFlipBtn.addEventListener('click', () => {
+  const obj = state.objects.find(o => o.id === state.selectedId);
+  if(obj && obj.kind === 'arrow' && obj.style === 'defense'){
+    saveHistory();
+    obj.flip = !obj.flip;
+    render();
+  }
+});
+selDelBtn.addEventListener('click', () => {
+  if(state.selectedId !== null){
+    saveHistory();
+    state.objects = state.objects.filter(o => o.id !== state.selectedId);
+    state.selectedId = null;
+    updateSelectionBar();
+    render();
+  }
+});
+
+// ---------- Background ----------
+const bgSelect = document.getElementById('bg-select');
+const bgFile = document.getElementById('bg-file');
+bgSelect.addEventListener('change', ()=>{
+  state.bgMode = bgSelect.value;
+  if(state.bgMode==='image'){ bgFile.click(); }
+  else { render(); }
+});
+bgFile.addEventListener('change', ()=>{
+  const f = bgFile.files[0];
+  if(!f) return;
+  const img = new Image();
+  img.onload = ()=>{ state.bgImage = img; render(); };
+  img.src = URL.createObjectURL(f);
+});
+
+document.getElementById('undo-btn').addEventListener('click', undo);
+
+document.getElementById('clear-btn').addEventListener('click', ()=>{
+  if(confirm('지도에 배치한 모든 기호와 화살표를 지울까요?')){
+    saveHistory();
+    state.objects = [];
+    state.selectedId = null;
+    updateSelectionBar();
+    render();
+  }
+});
+
+document.getElementById('export-btn').addEventListener('click', ()=>{
+  state.selectedId = null;
+  updateSelectionBar();
+  render();
+  const link = document.createElement('a');
+  link.download = '작전계획_지도.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+// ---------- Drawing primitives ----------
+function drawGrid(){
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = COLORS.grid;
+  ctx.lineWidth = 1;
+  const step = 50;
+  for(let x=0;x<=W;x+=step){
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  }
+  for(let y=0;y<=H;y+=step){
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+}
+function drawBlank(){
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(0,0,W,H);
+}
+function drawImageBg(){
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(0,0,W,H);
+  if(state.bgImage){
+    const img = state.bgImage;
+    const scale = Math.max(W/img.width, H/img.height);
+    const dw = img.width*scale, dh = img.height*scale;
+    ctx.drawImage(img, (W-dw)/2, (H-dh)/2, dw, dh);
+  }
+}
+
+function drawEchelonMarks(cx, top, echelon, strokeColor){
+  const def = ECHELON_DEF[echelon];
+  if(!def) return;
+  ctx.strokeStyle = strokeColor;
+  ctx.fillStyle = strokeColor;
+  ctx.lineWidth = 1.8;
+  const n = def.n;
+  const spacing = 7;
+  const startX = cx - ((n-1)*spacing)/2;
+  if(def.type==='dot'){
+    for(let i=0;i<n;i++){
+      ctx.beginPath();
+      ctx.arc(startX+i*spacing, top, 2.2, 0, Math.PI*2);
+      ctx.fill();
+    }
+  } else if(def.type==='bar'){
+    for(let i=0;i<n;i++){
+      ctx.beginPath();
+      ctx.moveTo(startX+i*spacing, top-5);
+      ctx.lineTo(startX+i*spacing, top+5);
+      ctx.stroke();
+    }
+  } else if(def.type==='x'){
+    for(let i=0;i<n;i++){
+      const xx = startX+i*spacing;
+      ctx.beginPath();
+      ctx.moveTo(xx-4, top-4); ctx.lineTo(xx+4, top+4);
+      ctx.moveTo(xx+4, top-4); ctx.lineTo(xx-4, top+4);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawUnitSymbol(context, x, y, scale, type, side, label, mini){
+  const c = context || ctx;
+  const frameW = 56*scale, frameH = 34*scale;
+  const fill = side==='friendly' ? COLORS.friendly : COLORS.enemy;
+  const dark = side==='friendly' ? COLORS.friendlyDark : COLORS.enemyDark;
+
+  c.save();
+  c.translate(x,y);
+  c.lineWidth = 2.4*scale;
+  c.strokeStyle = dark;
+  c.fillStyle = fill;
+
+  if(side==='friendly'){
+    roundRect(c, -frameW/2, -frameH/2, frameW, frameH, 3*scale);
+    c.lineWidth = 2.4*scale + 5*scale;
+    c.strokeStyle = '#ffffff';
+    c.stroke();
+    c.lineWidth = 2.4*scale;
+    c.strokeStyle = dark;
+    c.fill(); c.stroke();
+  } else {
+    c.beginPath();
+    c.moveTo(0,-frameH/2*1.15);
+    c.lineTo(frameW/2*1.05,0);
+    c.lineTo(0,frameH/2*1.15);
+    c.lineTo(-frameW/2*1.05,0);
+    c.closePath();
+    c.lineWidth = 2.4*scale + 5*scale;
+    c.strokeStyle = '#ffffff';
+    c.stroke();
+    c.lineWidth = 2.4*scale;
+    c.strokeStyle = dark;
+    c.fill(); c.stroke();
+  }
+
+  c.strokeStyle = '#f4f2e8';
+  c.fillStyle = '#f4f2e8';
+  c.lineWidth = 2.2*scale;
+  const iw = frameW*0.62, ih = frameH*0.62;
+  drawBranchIcon(c, type, iw, ih, scale);
+
+  c.restore();
+
+  if(!mini){
+    c.save();
+    c.translate(x,y);
+    c.save();
+    c.fillStyle = 'rgba(233, 230, 218, 0.82)';
+    c.fillRect(-16*scale, -frameH/2 - 15*scale, 32*scale, 13*scale);
+    c.restore();
+
+    drawEchelonMarks(0, -frameH/2-8*scale, state_echelonFor(label), dark);
+    c.restore();
+    if(label && label.name){
+      c.save();
+      c.font = `bold ${12*scale}px Consolas, 'Malgun Gothic', monospace`;
+      c.textAlign = 'center';
+      c.lineWidth = 3.5;
+      c.strokeStyle = 'rgba(255,255,255,0.92)';
+      c.strokeText(label.name, x, y+frameH/2+16*scale);
+      c.fillStyle = '#20220f';
+      c.fillText(label.name, x, y+frameH/2+16*scale);
+      c.restore();
+    }
+  }
+}
+function state_echelonFor(label){
+  return (label && label.echelon) ? label.echelon : state.echelon;
+}
+
+function roundRect(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+
+function drawBranchIcon(c, type, w, h, scale){
+  const hw=w/2, hh=h/2;
+  switch(type){
+    case 'infantry':
+      c.beginPath();
+      c.moveTo(-hw,-hh); c.lineTo(hw,hh);
+      c.moveTo(hw,-hh); c.lineTo(-hw,hh);
+      c.stroke();
+      break;
+    case 'mech':
+      c.beginPath();
+      c.ellipse(0,0,hw*1.05,hh*0.85,0,0,Math.PI*2);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(-hw*0.6,-hh*0.5); c.lineTo(hw*0.6,hh*0.5);
+      c.moveTo(hw*0.6,-hh*0.5); c.lineTo(-hw*0.6,hh*0.5);
+      c.stroke();
+      break;
+    case 'armor':
+      c.beginPath();
+      c.ellipse(0,0,hw*1.05,hh*0.75,0,0,Math.PI*2);
+      c.fill();
+      break;
+    case 'artillery':
+      c.beginPath();
+      c.arc(0,0,hh*0.55,0,Math.PI*2);
+      c.fill();
+      break;
+    case 'aa':
+      c.beginPath();
+      c.arc(0,hh*0.35,hw*0.75,Math.PI,0);
+      c.stroke();
+      c.beginPath();
+      c.arc(0,-hh*0.15,hh*0.28,0,Math.PI*2);
+      c.fill();
+      break;
+    case 'engineer':
+      c.beginPath();
+      c.moveTo(-hw,hh*0.3); c.lineTo(hw,hh*0.3);
+      c.moveTo(-hw*0.55,hh*0.3); c.lineTo(-hw*0.1,-hh*0.8);
+      c.moveTo(hw*0.55,hh*0.3); c.lineTo(hw*0.1,-hh*0.8);
+      c.stroke();
+      break;
+    case 'recon':
+      c.beginPath();
+      c.moveTo(-hw,hh); c.lineTo(hw,-hh);
+      c.stroke();
+      break;
+    case 'aviation':
+      c.beginPath();
+      c.moveTo(-hw,0); c.lineTo(0,-hh*0.6); c.lineTo(0,hh*0.6); c.closePath(); c.stroke();
+      c.beginPath();
+      c.moveTo(hw,0); c.lineTo(0,-hh*0.6); c.lineTo(0,hh*0.6); c.closePath(); c.stroke();
+      break;
+    case 'medical':
+      c.lineWidth *= 1.3;
+      c.beginPath();
+      c.moveTo(0,-hh); c.lineTo(0,hh);
+      c.moveTo(-hw,0); c.lineTo(hw,0);
+      c.stroke();
+      break;
+    case 'logistics':
+      c.beginPath();
+      c.arc(0,0,hh*0.6,0,Math.PI*2);
+      c.stroke();
+      for(let i=0;i<6;i++){
+        const a = i*Math.PI/3;
+        c.beginPath();
+        c.moveTo(Math.cos(a)*hh*0.6, Math.sin(a)*hh*0.6);
+        c.lineTo(Math.cos(a)*hh*0.95, Math.sin(a)*hh*0.95);
+        c.stroke();
+      }
+      break;
+    case 'hq':
+      c.beginPath();
+      c.moveTo(-hw*0.6,hh); c.lineTo(-hw*0.6,-hh);
+      c.lineTo(hw*0.7,-hh*0.55); c.lineTo(-hw*0.6,-hh*0.1);
+      c.closePath();
+      c.fill();
+      break;
+  }
+}
+
+// ---------- Arrows & Defense Lines (고대비 외곽선 후광 적용) ----------
+function vsub(a,b){ return {x:a.x-b.x, y:a.y-b.y}; }
+function vnorm(v){ const l=Math.hypot(v.x,v.y)||1; return {x:v.x/l, y:v.y/l}; }
+function pathLength(points){
+  let d=0;
+  for(let i=0;i<points.length-1;i++) d += Math.hypot(points[i+1].x-points[i].x, points[i+1].y-points[i].y);
+  return d;
+}
+function resampleByDistance(points, spacing){
+  if(points.length<2) return [{pos:{x:points[0].x,y:points[0].y}, tangent:{x:1,y:0}, cum:0}];
+  const result = [{pos:{x:points[0].x,y:points[0].y}, tangent:vnorm(vsub(points[1],points[0])), cum:0}];
+  let travelled = 0, nextTarget = spacing;
+  for(let i=0;i<points.length-1;i++){
+    const a=points[i], b=points[i+1];
+    const segLen = Math.hypot(b.x-a.x,b.y-a.y);
+    if(segLen<1e-6) continue;
+    const dir = {x:(b.x-a.x)/segLen, y:(b.y-a.y)/segLen};
+    const segStart = travelled, segEnd = travelled+segLen;
+    while(nextTarget <= segEnd){
+      const local = nextTarget-segStart;
+      result.push({pos:{x:a.x+dir.x*local, y:a.y+dir.y*local}, tangent:dir, cum:nextTarget});
+      nextTarget += spacing;
+    }
+    travelled = segEnd;
+  }
+  return result;
+}
+function traceSmoothPath(c, points){
+  c.moveTo(points[0].x, points[0].y);
+  if(points.length===2){ c.lineTo(points[1].x, points[1].y); return; }
+  for(let i=1;i<points.length-1;i++){
+    const xc=(points[i].x+points[i+1].x)/2, yc=(points[i].y+points[i+1].y)/2;
+    c.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
+  }
+  const last=points[points.length-1], prev=points[points.length-2];
+  c.quadraticCurveTo(prev.x, prev.y, last.x, last.y);
+}
+
+function computeDefenseAutoFlip(points, side){
+  const samples = resampleByDistance(points, 24);
+  if(!samples.length) return false;
+
+  const opposingSide = side === 'friendly' ? 'enemy' : 'friendly';
+  const enemyUnits = state.objects.filter(o => o.kind === 'unit' && o.side === opposingSide);
+  const alliedUnits = state.objects.filter(o => o.kind === 'unit' && o.side === side);
+
+  let targetCenter = null;
+  let awayFromAllies = false;
+
+  if(enemyUnits.length > 0){
+    const sum = enemyUnits.reduce((acc, u) => ({x: acc.x + u.x, y: acc.y + u.y}), {x:0, y:0});
+    targetCenter = {x: sum.x / enemyUnits.length, y: sum.y / enemyUnits.length};
+  } else if(alliedUnits.length > 0){
+    const sum = alliedUnits.reduce((acc, u) => ({x: acc.x + u.x, y: acc.y + u.y}), {x:0, y:0});
+    targetCenter = {x: sum.x / alliedUnits.length, y: sum.y / alliedUnits.length};
+    awayFromAllies = true;
+  } else {
+    targetCenter = {x: side === 'friendly' ? W * 2 : -W, y: H / 2};
+  }
+
+  let score = 0;
+  samples.forEach(s => {
+    const perp = Math.atan2(s.tangent.y, s.tangent.x) + Math.PI / 2;
+    const nx = Math.cos(perp), ny = Math.sin(perp);
+    const vx = targetCenter.x - s.pos.x;
+    const vy = targetCenter.y - s.pos.y;
+    score += (nx * vx + ny * vy);
+  });
+
+  return awayFromAllies ? (score > 0) : (score < 0);
+}
+
+function drawMoveArrow(points, side){
+  if(points.length<2) return;
+  const lineColor = side==='friendly' ? COLORS.friendlyLine : COLORS.enemyLine;
+  const n = points.length;
+  const dir = vnorm(vsub(points[n-1], points[Math.max(0,n-2)]));
+  const ang = Math.atan2(dir.y, dir.x);
+  const tip = points[n-1];
+  const headLen = 18;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 밝은 외곽 후광 (어두운 지도 위에서도 선명하게 구분)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.lineWidth = 7.5;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(tip.x - headLen * Math.cos(ang - Math.PI/7), tip.y - headLen * Math.sin(ang - Math.PI/7));
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(tip.x - headLen * Math.cos(ang + Math.PI/7), tip.y - headLen * Math.sin(ang + Math.PI/7));
+  ctx.stroke();
+
+  // 본선 및 화살촉
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 3.8;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(tip.x - headLen * Math.cos(ang - Math.PI/7), tip.y - headLen * Math.sin(ang - Math.PI/7));
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(tip.x - headLen * Math.cos(ang + Math.PI/7), tip.y - headLen * Math.sin(ang + Math.PI/7));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawAttackArrow(points, side){
+  if(points.length<2) return;
+  const borderColor = side==='friendly' ? COLORS.friendlyDark : COLORS.enemyDark;
+  const fill = side==='friendly' ? COLORS.friendly : COLORS.enemy;
+  const total = pathLength(points) || 1;
+  const bodyW = 10;
+  const headLen = Math.min(36, total*0.4);
+  const headW = 22;
+  const dStart = Math.max(0, total-headLen);
+
+  const samples = resampleByDistance(points, Math.max(4, total/40));
+  const leftPts=[], rightPts=[];
+  let flareInserted = false;
+  samples.forEach(s=>{
+    const nx=-s.tangent.y, ny=s.tangent.x;
+    let w;
+    if(s.cum<=dStart){ w=bodyW; }
+    else{
+      if(!flareInserted){
+        leftPts.push({x:s.pos.x+nx*bodyW/2, y:s.pos.y+ny*bodyW/2});
+        rightPts.push({x:s.pos.x-nx*bodyW/2, y:s.pos.y-ny*bodyW/2});
+        flareInserted = true;
+      }
+      const t = Math.min(1,(s.cum-dStart)/Math.max(1,headLen));
+      w = headW*(1-t);
+    }
+    leftPts.push({x:s.pos.x+nx*w/2, y:s.pos.y+ny*w/2});
+    rightPts.push({x:s.pos.x-nx*w/2, y:s.pos.y-ny*w/2});
+  });
+  const tip = points[points.length-1];
+  leftPts.push({x:tip.x,y:tip.y});
+  rightPts.push({x:tip.x,y:tip.y});
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(leftPts[0].x, leftPts[0].y);
+  for(let i=1;i<leftPts.length;i++) ctx.lineTo(leftPts[i].x, leftPts[i].y);
+  for(let i=rightPts.length-1;i>=0;i--) ctx.lineTo(rightPts[i].x, rightPts[i].y);
+  ctx.closePath();
+
+  // 밝은 흰색 테두리 후광으로 어두운 지도에서도 명확히 분리
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDefenseLine(points, side, flip){
+  if(points.length<2) return;
+  const lineColor = side==='friendly' ? COLORS.friendlyLine : COLORS.enemyLine;
+  const samples = resampleByDistance(points, 22);
+  const dirSign = flip ? -1 : 1;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1단계: 흰색 외곽 후광 (주선 + 방어 톱니)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 7.5;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  samples.forEach(s=>{
+    const perp = Math.atan2(s.tangent.y, s.tangent.x) + (Math.PI/2) * dirSign;
+    ctx.beginPath();
+    ctx.moveTo(s.pos.x, s.pos.y);
+    ctx.lineTo(s.pos.x + 13 * Math.cos(perp), s.pos.y + 13 * Math.sin(perp));
+    ctx.stroke();
+  });
+
+  // 2단계: 선명한 진영 색상 본선 + 톱니
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 3.8;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  samples.forEach(s=>{
+    const perp = Math.atan2(s.tangent.y, s.tangent.x) + (Math.PI/2) * dirSign;
+    ctx.beginPath();
+    ctx.moveTo(s.pos.x, s.pos.y);
+    ctx.lineTo(s.pos.x + 13 * Math.cos(perp), s.pos.y + 13 * Math.sin(perp));
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+// ---------- Render loop ----------
+function render(){
+  if(state.bgMode==='grid') drawGrid();
+  else if(state.bgMode==='blank') drawBlank();
+  else drawImageBg();
+
+  // Layer 1: 화살표 및 방어선
+  state.objects.forEach(o=>{
+    if(o.kind==='arrow'){
+      if(o.style==='move') drawMoveArrow(o.points, o.side);
+      else if(o.style==='attack') drawAttackArrow(o.points, o.side);
+      else if(o.style==='defense') drawDefenseLine(o.points, o.side, o.flip);
+    }
+  });
+
+  if(previewObj){
+    const o = previewObj;
+    if(o.style==='move') drawMoveArrow(o.points, o.side);
+    else if(o.style==='attack') drawAttackArrow(o.points, o.side);
+    else if(o.style==='defense') drawDefenseLine(o.points, o.side, o.flip);
+  }
+
+  // Layer 2: 부대 심볼 (화살표 위에 선명하게 표시)
+  state.objects.forEach(o=>{
+    if(o.kind==='unit'){
+      drawUnitSymbol(ctx, o.x, o.y, 1, o.type, o.side, {name:o.name, echelon:o.echelon}, false);
+    }
+  });
+
+  // Layer 3: 텍스트 라벨
+  state.objects.forEach(o=>{
+    if(o.kind==='text'){
+      ctx.save();
+      ctx.font = 'bold 20px Consolas, "Malgun Gothic", monospace';
+      ctx.textAlign = 'left';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+      ctx.strokeText(o.text, o.x, o.y);
+      ctx.fillStyle = '#20220f';
+      ctx.fillText(o.text, o.x, o.y);
+      ctx.restore();
+    }
+  });
+
+  if(state.selectedId !== null){
+    const selObj = state.objects.find(o => o.id === state.selectedId);
+    if(selObj){
+      ctx.save();
+      ctx.strokeStyle = '#ff2ea8';
+      ctx.setLineDash([5,4]);
+      ctx.lineWidth = 2;
+      const bb = getBBox(selObj);
+      ctx.strokeRect(bb.x-4, bb.y-4, bb.w+8, bb.h+8);
+      ctx.restore();
+    }
+  }
+}
+
+function getBBox(o){
+  if(o.kind==='unit') return {x:o.x-34,y:o.y-30,w:68,h:80};
+  if(o.kind==='text'){
+    ctx.font = 'bold 20px Consolas, "Malgun Gothic", monospace';
+    return {x:o.x-2,y:o.y-20,w:ctx.measureText(o.text).width+4,h:26};
+  }
+  if(o.kind==='arrow'){
+    const xs=o.points.map(p=>p.x), ys=o.points.map(p=>p.y);
+    const minX=Math.min(...xs)-16, maxX=Math.max(...xs)+16;
+    const minY=Math.min(...ys)-16, maxY=Math.max(...ys)+16;
+    return {x:minX,y:minY,w:maxX-minX,h:maxY-minY};
+  }
+}
+
+function hitTest(px,py){
+  const priority = ['text', 'unit', 'arrow'];
+  for(const kind of priority){
+    for(let i=state.objects.length-1;i>=0;i--){
+      const o = state.objects[i];
+      if(o.kind !== kind) continue;
+      const bb = getBBox(o);
+      if(px>=bb.x && px<=bb.x+bb.w && py>=bb.y && py<=bb.y+bb.h) return o;
+    }
+  }
+  return null;
+}
+
+// ---------- Pointer, Pan & Touch Interaction ----------
+let previewObj = null;
+let dragging = null;
+let drawingPoints = null;
+let pinchState = null;
+let panState = null;
+
+function canvasPosFromClient(clientX, clientY){
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top) * scaleY
+  };
+}
+
+let undoStack = [];
+function saveHistory(){
+  undoStack.push(JSON.stringify(state.objects));
+  if(undoStack.length>60) undoStack.shift();
+}
+function undo(){
+  if(!undoStack.length) return;
+  state.objects = JSON.parse(undoStack.pop());
+  state.selectedId = null;
+  updateSelectionBar();
+  render();
+}
+
+function handlePointerStart(clientX, clientY){
+  if(state.tool === 'pan' || spacePressed){
+    if(!view.locked){
+      panState = { startX: clientX, startY: clientY, origTx: view.tx, origTy: view.ty };
+      canvas.style.cursor = 'grabbing';
+    }
+    return;
+  }
+
+  const p = canvasPosFromClient(clientX, clientY);
+  if(state.tool==='place-unit' && state.unitType){
+    saveHistory();
+    state.objects.push({
+      id: nextId++, kind:'unit', x:p.x, y:p.y,
+      type:state.unitType, side:state.side, echelon:state.echelon, name:''
+    });
+    render();
+    return;
+  }
+  if(state.tool==='text'){
+    const txt = prompt('텍스트를 입력하세요:');
+    if(txt){
+      saveHistory();
+      state.objects.push({id:nextId++, kind:'text', x:p.x, y:p.y, text:txt});
+      render();
+    }
+    return;
+  }
+  if(['move-arrow','attack-arrow','defense-line'].includes(state.tool)){
+    drawingPoints = [p];
+    return;
+  }
+  if(state.tool==='erase'){
+    const hit = hitTest(p.x,p.y);
+    if(hit){
+      saveHistory();
+      state.objects = state.objects.filter(o=>o.id!==hit.id);
+      if(state.selectedId === hit.id) state.selectedId = null;
+      updateSelectionBar();
+      render();
+    }
+    return;
+  }
+  if(state.tool==='select'){
+    const hit = hitTest(p.x,p.y);
+    state.selectedId = hit ? hit.id : null;
+    updateSelectionBar();
+    if(hit){
+      const now = Date.now();
+      const isDoubleTap = (now - lastTapTime < 380) && lastTapObj && (lastTapObj.id === hit.id);
+      lastTapTime = now;
+      lastTapObj = hit;
+
+      // 2. 방어선 2번 연속 클릭/탭 시 즉시 방향 반전
+      if(isDoubleTap){
+        dragging = null;
+        if(hit.kind === 'arrow' && hit.style === 'defense'){
+          saveHistory();
+          hit.flip = !hit.flip;
+          render();
+          return;
+        } else {
+          editObject(hit);
+          return;
+        }
+      }
+
+      saveHistory();
+      if(hit.kind==='unit' || hit.kind==='text'){
+        dragging = {obj:hit, offX:p.x-hit.x, offY:p.y-hit.y};
+      } else if(hit.kind==='arrow'){
+        dragging = {obj:hit, startX:p.x, startY:p.y, origPoints:hit.points.map(pt=>({x:pt.x,y:pt.y}))};
+      }
+    } else if(!view.locked){
+      lastTapObj = null;
+      panState = { startX: clientX, startY: clientY, origTx: view.tx, origTy: view.ty };
+    }
+    render();
+    return;
+  }
+}
+
+function handlePointerMove(clientX, clientY){
+  if(panState){
+    if(!view.locked){
+      view.tx = panState.origTx + (clientX - panState.startX);
+      view.ty = panState.origTy + (clientY - panState.startY);
+      applyTransform();
+    }
+    return;
+  }
+
+  const p = canvasPosFromClient(clientX, clientY);
+  if(drawingPoints){
+    const last = drawingPoints[drawingPoints.length-1];
+    if(Math.hypot(p.x-last.x, p.y-last.y) > 2){
+      drawingPoints.push(p);
+    }
+    const styleMap = {'move-arrow':'move','attack-arrow':'attack','defense-line':'defense'};
+    const style = styleMap[state.tool];
+    const autoFlip = (style === 'defense') ? computeDefenseAutoFlip(drawingPoints, state.side) : false;
+    previewObj = {points:drawingPoints, side:state.side, style:style, flip:autoFlip};
+    render();
+    return;
+  }
+  if(dragging){
+    const o = dragging.obj;
+    if(o.kind==='unit' || o.kind==='text'){
+      o.x = p.x - dragging.offX;
+      o.y = p.y - dragging.offY;
+    } else if(o.kind==='arrow'){
+      const dx = p.x-dragging.startX, dy = p.y-dragging.startY;
+      o.points = dragging.origPoints.map(pt=>({x:pt.x+dx, y:pt.y+dy}));
+    }
+    render();
+  }
+}
+
+function handlePointerEnd(clientX, clientY){
+  if(panState){
+    panState = null;
+    updateStatusLabel();
+  }
+  if(drawingPoints){
+    if(clientX !== undefined && clientY !== undefined){
+      const p = canvasPosFromClient(clientX, clientY);
+      const last = drawingPoints[drawingPoints.length-1];
+      if(Math.hypot(p.x-last.x,p.y-last.y) > 0.5) drawingPoints.push(p);
+    }
+    const styleMap = {'move-arrow':'move','attack-arrow':'attack','defense-line':'defense'};
+    const style = styleMap[state.tool];
+    if(drawingPoints.length>=2 && pathLength(drawingPoints)>6){
+      saveHistory();
+      const autoFlip = (style === 'defense') ? computeDefenseAutoFlip(drawingPoints, state.side) : false;
+      state.objects.push({
+        id: nextId++, kind:'arrow',
+        points: drawingPoints,
+        side: state.side, style: style,
+        flip: autoFlip
+      });
+    }
+    drawingPoints = null;
+    previewObj = null;
+    render();
+  }
+  dragging = null;
+}
+
+function editObject(hit){
+  saveHistory();
+  if(hit.kind==='unit'){
+    const name = prompt('부대명을 입력하세요 (비워두면 삭제됨):', hit.name||'');
+    if(name!==null) hit.name = name;
+  } else if(hit.kind==='text'){
+    const txt = prompt('텍스트 수정:', hit.text);
+    if(txt!==null) hit.text = txt;
+  } else if(hit.kind==='arrow' && hit.style==='defense'){
+    hit.flip = !hit.flip;
+  }
+  render();
+}
+
+let lastTapTime = 0, lastTapObj = null;
+
+// Mouse events
+wrap.addEventListener('contextmenu', e => e.preventDefault());
+wrap.addEventListener('mousedown', e => {
+  if(e.button === 1 || e.button === 2){
+    e.preventDefault();
+    if(!view.locked){
+      panState = { startX: e.clientX, startY: e.clientY, origTx: view.tx, origTy: view.ty };
+      canvas.style.cursor = 'grabbing';
+    }
+    return;
+  }
+  if(e.button === 0){
+    if(e.target === wrap && !view.locked){
+      panState = { startX: e.clientX, startY: e.clientY, origTx: view.tx, origTy: view.ty };
+      return;
+    }
+    if(e.target === canvas){
+      handlePointerStart(e.clientX, e.clientY);
+    }
+  }
+});
+window.addEventListener('mousemove', e => {
+  if(drawingPoints || dragging || panState) handlePointerMove(e.clientX, e.clientY);
+});
+window.addEventListener('mouseup', e => {
+  if(drawingPoints || dragging || panState) handlePointerEnd(e.clientX, e.clientY);
+});
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomAt(e.deltaY < 0 ? 1.12 : 0.88, e.clientX, e.clientY);
+}, {passive:false});
+
+// Touch events
+wrap.addEventListener('touchstart', e => {
+  if(e.touches.length === 2){
+    e.preventDefault();
+    if(view.locked) return;
+    drawingPoints = null;
+    previewObj = null;
+    dragging = null;
+    panState = null;
+    const t0 = e.touches[0], t1 = e.touches[1];
+    pinchState = {
+      dist: Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY),
+      midX: (t0.clientX + t1.clientX) / 2,
+      midY: (t0.clientY + t1.clientY) / 2,
+      scale: view.scale,
+      tx: view.tx,
+      ty: view.ty
+    };
+    render();
+    return;
+  }
+  if(e.touches.length === 1){
+    e.preventDefault();
+    pinchState = null;
+    if(e.target === wrap && !view.locked){
+      panState = { startX: e.touches[0].clientX, startY: e.touches[0].clientY, origTx: view.tx, origTy: view.ty };
+      return;
+    }
+    if(e.target === canvas){
+      handlePointerStart(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }
+}, {passive:false});
+
+wrap.addEventListener('touchmove', e => {
+  if(e.touches.length === 2 && pinchState && !view.locked){
+    e.preventDefault();
+    const t0 = e.touches[0], t1 = e.touches[1];
+    const newDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    const newMidX = (t0.clientX + t1.clientX) / 2;
+    const newMidY = (t0.clientY + t1.clientY) / 2;
+
+    const ratio = newDist / (pinchState.dist || 1);
+    const nextScale = Math.min(4.0, Math.max(0.15, pinchState.scale * ratio));
+    const appliedRatio = nextScale / pinchState.scale;
+
+    const originX = pinchState.midX;
+    const originY = pinchState.midY;
+
+    view.scale = nextScale;
+    view.tx = originX - (originX - pinchState.tx) * appliedRatio + (newMidX - pinchState.midX);
+    view.ty = originY - (originY - pinchState.ty) * appliedRatio + (newMidY - pinchState.midY);
+    applyTransform();
+    return;
+  }
+  if(e.touches.length === 1 && (drawingPoints || dragging || panState)){
+    e.preventDefault();
+    handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+
+window.addEventListener('touchend', e => {
+  if(e.touches.length < 2) pinchState = null;
+  if(e.touches.length === 0 && (drawingPoints || dragging || panState)){
+    const t = e.changedTouches[0];
+    handlePointerEnd(t ? t.clientX : undefined, t ? t.clientY : undefined);
+  }
+});
+
+// Keyboard shortcuts
+window.addEventListener('keydown', e=>{
+  if(document.activeElement.tagName==='INPUT' || document.activeElement.tagName==='SELECT') return;
+  if(e.key === 'Escape' && tutorialModal.classList.contains('open')){
+    tutorialModal.classList.remove('open');
+    return;
+  }
+  if(e.code === 'Space'){
+    spacePressed = true;
+    if(!view.locked) canvas.style.cursor = 'grab';
+  }
+  if((e.ctrlKey || e.metaKey) && (e.key==='z' || e.key==='Z')){
+    e.preventDefault();
+    undo();
+    return;
+  }
+  if((e.key==='Delete' || e.key==='Backspace') && state.selectedId!==null){
+    saveHistory();
+    state.objects = state.objects.filter(o=>o.id!==state.selectedId);
+    state.selectedId = null;
+    updateSelectionBar();
+    render();
+  }
+});
+window.addEventListener('keyup', e=>{
+  if(e.code === 'Space'){
+    spacePressed = false;
+    updateStatusLabel();
+  }
+});
+
+fitCanvasToScreen();
+updateStatusLabel();
+render();
+</script>
+</body>
+</html>
