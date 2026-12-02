@@ -3,22 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>작전계획 지도 편집기</title>
+<title>작전계획 시뮬레이터 v3</title>
 <style>
   :root{
     --bg-deep:#14170f;
-    --bg-panel:rgba(28, 33, 22, 0.94);
+    --bg-panel:rgba(28, 33, 22, 0.95);
     --bg-panel-2:#232919;
     --line:#3a4230;
     --ink:#e7e3d3;
     --ink-dim:#9aa189;
     --olive:#6b7a4a;
     --olive-bright:#9db56a;
-    --friendly:#3d6f9e;
-    --friendly-dark:#274a6b;
-    --enemy:#b0433c;
-    --enemy-dark:#7c2e29;
+    --friendly:#3d7ec2;
+    --friendly-dark:#1b3d63;
+    --enemy:#d64940;
+    --enemy-dark:#7a1f1a;
     --amber:#c99a3b;
+    --supply:#d98a2b;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{
@@ -65,8 +66,8 @@
   #topbar{
     position:fixed;
     top:0; left:0; right:0;
-    display:flex; align-items:center; gap:8px;
-    padding:8px 12px;
+    display:flex; align-items:center; gap:6px;
+    padding:7px 12px;
     background:var(--bg-panel);
     backdrop-filter:blur(6px);
     border-bottom:1px solid var(--line);
@@ -80,7 +81,7 @@
     flex-wrap:wrap;
   }
   #topbar h1{
-    font-size:14px; letter-spacing:1.2px; font-weight:700;
+    font-size:14px; letter-spacing:1px; font-weight:700;
     color:var(--olive-bright); margin:0; text-transform:uppercase;
     border-left:3px solid var(--amber); padding-left:8px;
   }
@@ -94,32 +95,76 @@
   .btn{
     background:var(--bg-panel-2); color:var(--ink);
     border:1px solid var(--line); border-radius:4px;
-    padding:6px 10px; font-size:12px; font-family:inherit;
+    padding:5px 9px; font-size:12px; font-family:inherit;
     cursor:pointer; letter-spacing:0.3px;
     transition:border-color .15s, color .15s, background .15s;
     white-space:nowrap;
   }
   .btn:hover, .btn:active{ border-color:var(--olive-bright); color:var(--olive-bright); }
   .btn.primary{ background:var(--amber); color:#20220f; border-color:var(--amber); font-weight:700;}
+  .btn.sim-run{ background:#3d7a3e; color:#fff; border-color:#68b86a; font-weight:700; }
+  .btn.sim-run:hover{ background:#4a914b; color:#fff; }
+  .btn.sim-stop{ background:#9e352f; color:#fff; border-color:#e0625a; font-weight:700; }
   .btn.help-btn{ border-color:var(--olive-bright); color:var(--olive-bright); font-weight:700; }
   .btn.danger:hover, .btn.danger:active{ border-color:var(--enemy); color:var(--enemy); }
-  select, input[type=file]{
+  select, input[type=file], input[type=number], input[type=text]{
     background:var(--bg-panel-2); color:var(--ink); border:1px solid var(--line);
-    border-radius:4px; padding:5px 8px; font-family:inherit; font-size:12px;
+    border-radius:4px; padding:4px 7px; font-family:inherit; font-size:12px;
   }
   label.field{ font-size:11px; color:var(--ink-dim); display:flex; align-items:center; gap:5px;}
 
-  /* PC 플로팅 사이드바 */
+
+  /* 작계편집용 / 시뮬레이션용 모드 토글 */
+  .mode-group{
+    display:flex; align-items:center; gap:3px;
+    background:rgba(15, 18, 11, 0.85);
+    border:1px solid var(--line);
+    border-radius:5px;
+    padding:2px 4px;
+  }
+  .mode-btn{
+    padding:4px 8px; font-size:11px; border-radius:4px;
+  }
+  .mode-btn.active-mode{
+    background:var(--amber); color:#20220f; border-color:var(--amber); font-weight:700;
+  }
+  body.editor-only #sim-panel,
+  body.editor-only #sim-panel-toggle,
+  body.editor-only #sim-toggle-btn,
+  body.editor-only #sim-reset-btn,
+  body.editor-only #sim-hud{
+    display:none !important;
+  }
+
+  /* 시나리오 프리셋 그룹 */
+  .preset-group{
+    display:flex; align-items:center; gap:4px;
+    background:rgba(20, 23, 15, 0.7);
+    border:1px solid var(--line);
+    border-radius:5px;
+    padding:2px 5px;
+  }
+  .preset-label{
+    font-size:10.5px; color:var(--amber); font-weight:700; margin-right:2px;
+  }
+  .preset-btn{
+    padding:4px 7px; font-size:11px;
+  }
+  .preset-btn.active-preset{
+    border-color:var(--amber); background:#2e2712; color:var(--amber); font-weight:700;
+  }
+
+  /* 좌측 도구 사이드바 */
   #sidebar{
     position:fixed;
-    top:52px; left:10px; bottom:10px;
-    width:215px;
+    top:50px; left:10px; bottom:10px;
+    width:232px;
     background:var(--bg-panel);
     backdrop-filter:blur(6px);
     border:1px solid var(--line);
     border-radius:8px;
     overflow-y:auto;
-    padding:12px;
+    padding:10px 12px;
     z-index:40;
     box-shadow:0 8px 28px rgba(0,0,0,0.55);
     transition:transform 0.22s ease;
@@ -129,7 +174,7 @@
   }
   #pc-sidebar-toggle{
     position:fixed;
-    top:60px; left:10px;
+    top:58px; left:10px;
     z-index:45;
     background:var(--bg-panel);
     color:var(--amber);
@@ -143,26 +188,62 @@
   }
   #pc-sidebar-toggle.visible{ display:block; }
 
+  /* 우측 시뮬레이터 & 부대 제원 패널 */
+  #sim-panel{
+    position:fixed;
+    top:50px; right:10px;
+    width:270px;
+    max-height:calc(100dvh - 180px);
+    background:var(--bg-panel);
+    backdrop-filter:blur(6px);
+    border:1px solid var(--line);
+    border-radius:8px;
+    overflow-y:auto;
+    padding:10px 12px;
+    z-index:40;
+    box-shadow:0 8px 28px rgba(0,0,0,0.55);
+    transition:transform 0.22s ease;
+  }
+  #sim-panel.collapsed{
+    transform:translateX(calc(100% + 16px));
+  }
+  #sim-panel-toggle{
+    position:fixed;
+    top:58px; right:10px;
+    z-index:45;
+    background:var(--bg-panel);
+    color:var(--olive-bright);
+    border:1px solid var(--olive-bright);
+    border-radius:6px;
+    padding:6px 10px;
+    font-size:12px; font-weight:700;
+    cursor:pointer;
+    display:none;
+    box-shadow:0 4px 12px rgba(0,0,0,0.5);
+  }
+  #sim-panel-toggle.visible{ display:block; }
+
   .section-title{
-    font-size:10px; color:var(--olive-bright); letter-spacing:1.5px;
-    text-transform:uppercase; margin:14px 0 8px; padding-bottom:4px;
+    font-size:10px; color:var(--olive-bright); letter-spacing:1.3px;
+    text-transform:uppercase; margin:12px 0 6px; padding-bottom:3px;
     border-bottom:1px solid var(--line);
+    display:flex; justify-content:space-between; align-items:center;
   }
   .section-title:first-child{ margin-top:0; }
 
-  .toolgrid{ display:flex; flex-direction:column; gap:5px; }
+  .toolgrid{ display:grid; grid-template-columns:1fr 1fr; gap:5px; }
   .tool-btn{
-    display:flex; align-items:center; gap:8px;
+    display:flex; align-items:center; gap:5px;
     background:var(--bg-panel-2); border:1px solid var(--line);
-    color:var(--ink); border-radius:4px; padding:8px 10px;
-    cursor:pointer; font-size:12px; font-family:inherit; text-align:left;
+    color:var(--ink); border-radius:4px; padding:7px 8px;
+    cursor:pointer; font-size:11.5px; font-family:inherit; text-align:left;
   }
   .tool-btn:hover{ border-color:var(--olive-bright); }
   .tool-btn.active{ border-color:var(--amber); background:#2a2410; color:var(--amber); font-weight:700; }
 
   .side-toggle{ display:flex; gap:6px; }
   .side-toggle button{
-    flex:1; padding:8px 0; border-radius:4px; border:1px solid var(--line);
+    flex:1; padding:7px 0; border-radius:4px; border:1px solid var(--line);
     background:var(--bg-panel-2); color:var(--ink-dim); cursor:pointer; font-family:inherit; font-size:12px; font-weight:700;
   }
   .side-toggle button.active-friendly{ background:var(--friendly); border-color:var(--friendly); color:#fff; }
@@ -171,7 +252,7 @@
   .unit-btn{
     display:flex; align-items:center; gap:8px;
     background:var(--bg-panel-2); border:1px solid var(--line); border-radius:4px;
-    padding:6px 8px; margin-bottom:5px; cursor:pointer; font-size:12px;
+    padding:5px 8px; margin-bottom:4px; cursor:pointer; font-size:12px;
   }
   .unit-btn:hover{ border-color:var(--olive-bright); }
   .unit-btn.active{ border-color:var(--amber); background:#2a2410; color:var(--amber); font-weight:700; }
@@ -179,15 +260,65 @@
 
   #echelon-select{ width:100%; }
 
+  /* 슬라이더 & 입력 컨트롤 */
+  .param-row{
+    display:flex; flex-direction:column; gap:3px;
+    margin-bottom:8px; font-size:11.5px;
+  }
+  .param-head{
+    display:flex; justify-content:space-between; align-items:center;
+    color:var(--ink);
+  }
+  .param-val{
+    color:var(--amber); font-weight:700;
+  }
+  input[type=range]{
+    width:100%; accent-color:var(--amber); cursor:pointer; margin:0;
+  }
+  .unit-spec-box{
+    background:#181c12; border:1px solid var(--line);
+    border-radius:6px; padding:8px; margin-top:6px;
+  }
+  .spec-grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;
+  }
+  .spec-field{
+    display:flex; flex-direction:column; gap:2px; font-size:10.5px; color:var(--ink-dim);
+  }
+  .spec-field input{
+    width:100%; font-size:12px; padding:4px 6px;
+  }
+
+  /* 시뮬레이션 HUD & 결과 로그 */
+  #sim-hud{
+    position:fixed; top:52px; left:50%; transform:translateX(-50%);
+    background:rgba(20, 24, 15, 0.95);
+    border:1px solid var(--olive-bright);
+    border-radius:8px;
+    padding:7px 14px;
+    display:none; align-items:center; gap:10px;
+    z-index:49;
+    box-shadow:0 6px 20px rgba(0,0,0,0.65);
+    font-size:12px;
+    flex-wrap:wrap;
+    justify-content:center;
+  }
+  #sim-hud.visible{ display:flex; }
+  .hud-badge{
+    padding:2px 7px; border-radius:4px; font-weight:700; font-size:11px;
+  }
+  .hud-blue{ background:var(--friendly); color:#fff; }
+  .hud-red{ background:var(--enemy); color:#fff; }
+
   /* 우측 하단 줌 & 화면 잠금 컨트롤 */
   #zoom-controls{
     position:fixed; right:14px; bottom:14px;
-    display:flex; flex-direction:column; gap:6px; z-index:45;
+    display:flex; flex-direction:column; gap:5px; z-index:45;
   }
   #zoom-controls button{
-    min-width:42px; height:40px; padding:0 8px; border-radius:8px;
+    min-width:42px; height:36px; padding:0 8px; border-radius:8px;
     background:var(--bg-panel); color:var(--ink);
-    border:1px solid var(--line); font-size:15px; font-weight:700;
+    border:1px solid var(--line); font-size:14px; font-weight:700;
     cursor:pointer; display:flex; align-items:center; justify-content:center;
     box-shadow:0 3px 10px rgba(0,0,0,0.5);
   }
@@ -200,10 +331,10 @@
 
   /* 선택된 객체 빠른 편집 바 */
   #selection-bar{
-    position:fixed; top:56px; left:50%; transform:translateX(-50%);
+    position:fixed; top:54px; left:50%; transform:translateX(-50%);
     background:var(--bg-panel); border:1px solid var(--amber);
-    border-radius:8px; padding:6px 10px;
-    display:none; align-items:center; gap:8px; z-index:48;
+    border-radius:8px; padding:5px 10px;
+    display:none; align-items:center; gap:6px; z-index:48;
     box-shadow:0 4px 16px rgba(0,0,0,0.6);
   }
   #selection-bar.visible{ display:flex; }
@@ -211,16 +342,16 @@
 
   /* 화면 잠금 배지 */
   #lock-toast{
-    position:fixed; top:56px; right:14px;
+    position:fixed; bottom:14px; left:50%; transform:translateX(-50%);
     background:rgba(176, 67, 60, 0.92); color:#fff;
-    padding:5px 10px; border-radius:6px; font-size:11px; font-weight:700;
+    padding:5px 12px; border-radius:6px; font-size:11px; font-weight:700;
     display:none; z-index:46;
     box-shadow:0 2px 8px rgba(0,0,0,0.4);
   }
   #lock-toast.visible{ display:block; }
 
-  /* 튜토리얼 모달 */
-  #tutorial-modal{
+  /* 결과 보고서 & 튜토리얼 모달 */
+  .modal-backdrop{
     position:fixed;
     inset:0;
     background:rgba(10, 12, 8, 0.78);
@@ -231,17 +362,17 @@
     padding:16px;
     z-index:100;
   }
-  #tutorial-modal.open{ display:flex; }
+  .modal-backdrop.open{ display:flex; }
   .modal-card{
     background:#1c2116;
     border:1px solid var(--amber);
     border-radius:10px;
-    max-width:540px;
+    max-width:580px;
     width:100%;
     max-height:85dvh;
     display:flex;
     flex-direction:column;
-    box-shadow:0 16px 48px rgba(0,0,0,0.8);
+    box-shadow:0 16px 48px rgba(0,0,0,0.85);
     overflow:hidden;
   }
   .modal-header{
@@ -291,53 +422,71 @@
     align-items:center;
     background:#181c13;
   }
+  .report-summary{
+    display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;
+  }
+  .report-box{
+    background:#232919; border:1px solid var(--line); border-radius:6px; padding:10px;
+    line-height:1.65;
+  }
+  .report-box.blue{ border-top:3px solid var(--friendly); }
+  .report-box.red{ border-top:3px solid var(--enemy); }
+  .report-log{
+    background:#14170f; border:1px solid var(--line); border-radius:6px;
+    padding:8px 10px; max-height:170px; overflow-y:auto; font-size:11.5px;
+  }
+  .report-log div{ padding:2px 0; border-bottom:1px dashed #2a3022; }
 
   #drawer-toggle{ display:none; }
 
-  /* 모바일 최적화 하단 서랍 */
+  /* 모바일 최적화 */
   @media (max-width: 860px){
-    #topbar{ padding:6px 8px; gap:5px; }
-    #topbar h1{ font-size:12px; letter-spacing:0.5px; }
+    #topbar{ padding:6px 8px; gap:4px; }
+    #topbar h1{ font-size:12px; letter-spacing:0.4px; }
     .credit-tag{ font-size:9px; }
-    .btn{ padding:6px 8px; font-size:11px; }
+    .btn{ padding:5px 7px; font-size:11px; }
     #pc-hide-btn, #pc-sidebar-toggle{ display:none !important; }
 
     #sidebar{
       top:auto; left:0; right:0; bottom:0;
-      width:100%; max-height:50dvh;
+      width:100%; max-height:48dvh;
       border-radius:14px 14px 0 0;
       border-left:none; border-right:none; border-bottom:none;
       border-top:2px solid var(--amber);
-      padding:8px 12px 18px;
+      padding:8px 12px 16px;
       transform:translateY(0);
     }
     #sidebar.collapsed{
-      transform:translateY(calc(100% - 42px));
+      transform:translateY(calc(100% - 40px));
     }
     #drawer-toggle{
       display:flex; align-items:center; justify-content:space-between;
       width:100%; background:none; border:none; color:var(--amber);
       font-family:inherit; font-size:12px; font-weight:700;
-      padding:3px 0 10px; cursor:pointer;
+      padding:2px 0 8px; cursor:pointer;
     }
     .toolgrid{
-      display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;
+      display:grid; grid-template-columns:repeat(3, 1fr); gap:5px;
     }
     .tool-btn{
-      justify-content:center; text-align:center; padding:9px 4px; font-size:11px;
+      justify-content:center; text-align:center; padding:8px 4px; font-size:11px;
     }
     #unit-palette{
-      display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;
+      display:grid; grid-template-columns:repeat(3, 1fr); gap:5px;
     }
     .unit-btn{
       flex-direction:column; justify-content:center; text-align:center;
-      margin-bottom:0; padding:6px 4px; gap:4px; font-size:11px;
+      margin-bottom:0; padding:5px 4px; gap:3px; font-size:11px;
     }
-    #zoom-controls{ bottom:52px; right:10px; }
+    #sim-panel{
+      top:48px; right:6px; width:240px; max-height:52dvh; font-size:11px;
+    }
+    #zoom-controls{ bottom:48px; right:8px; }
+    #lock-toast{ bottom:50px; }
   }
 </style>
 </head>
-<body>
+<body class="editor-only">
 <div id="app">
   <!-- 100% 전체 화면 지도 컨테이너 -->
   <div id="canvas-wrap">
@@ -349,7 +498,7 @@
   <!-- 상단 메뉴바 -->
   <div id="topbar">
     <div class="title-wrap">
-      <h1>작전계획 편집기</h1>
+      <h1>작전계획 시뮬레이터</h1>
       <span class="credit-tag">made by Shosha, Gemini and Claude</span>
     </div>
     <label class="field">배경
@@ -360,17 +509,43 @@
       </select>
     </label>
     <input type="file" id="bg-file" accept="image/*" style="display:none;">
+
+    <!-- 작계편집용 / 시뮬레이션용 모드 전환 버튼 -->
+    <div class="mode-group" id="mode-switch-group">
+      <button class="btn mode-btn active-mode" data-mode="editor" id="mode-editor-btn">🗺 작계편집용</button>
+      <button class="btn mode-btn" data-mode="sim" id="mode-sim-btn">⚔ 시뮬레이션용</button>
+    </div>
+
+    <!-- 3가지 작전 시나리오 프리셋 -->
+    <div class="preset-group">
+      <span class="preset-label">시나리오:</span>
+      <button class="btn preset-btn active-preset" data-preset="friendly-offensive" id="preset-blue">아군공세</button>
+      <button class="btn preset-btn" data-preset="enemy-offensive" id="preset-red">적군공세</button>
+      <button class="btn preset-btn" data-preset="melee" id="preset-melee">난전</button>
+    </div>
+
     <div class="spacer"></div>
+    <button class="btn sim-run" id="sim-toggle-btn">▶ 작전 시뮬레이션</button>
+    <button class="btn" id="sim-reset-btn" style="display:none;">↺ 초기배치 복원</button>
     <button class="btn help-btn" id="tutorial-btn">? 도움말</button>
     <button class="btn" id="undo-btn">↶ 실행취소</button>
     <button class="btn danger" id="clear-btn">초기화</button>
     <button class="btn primary" id="export-btn">PNG 저장</button>
   </div>
 
+  <!-- 시뮬레이션 진행 HUD -->
+  <div id="sim-hud">
+    <span id="hud-scenario" style="color:var(--olive-bright); font-weight:700;">[아군공세]</span>
+    <span id="hud-time" style="color:var(--amber); font-weight:700;">경과: 0.0h</span>
+    <span class="hud-badge hud-blue" id="hud-blue-mp">아군: 0명</span>
+    <span class="hud-badge hud-red" id="hud-red-mp">적군: 0명</span>
+    <span id="hud-status" style="color:var(--olive-bright);">작전 개시</span>
+  </div>
+
   <!-- 선택된 개체 빠른 조작 바 -->
   <div id="selection-bar">
     <span id="sel-label">선택됨</span>
-    <button class="btn" id="sel-edit-btn">수정</button>
+    <button class="btn" id="sel-edit-btn">이름 수정</button>
     <button class="btn" id="sel-flip-btn" style="display:none;">방어선 반전 ⇄</button>
     <button class="btn danger" id="sel-del-btn">삭제</button>
   </div>
@@ -380,8 +555,9 @@
 
   <!-- PC용 사이드바 열기 버튼 -->
   <button id="pc-sidebar-toggle">▶ 도구 열기</button>
+  <button id="sim-panel-toggle">⚙ 제원/보급설정</button>
 
-  <!-- 도구 패널 (PC: 좌측 플로팅 / 모바일: 하단 서랍) -->
+  <!-- 좌측 도구 패널 -->
   <div id="sidebar">
     <button id="drawer-toggle">
       <span id="active-status-text">도구: 선택/이동 (아군 · 중대)</span>
@@ -410,19 +586,112 @@
       </select>
     </div>
 
-    <div class="section-title">전술 도구</div>
+    <div class="section-title">전술 기동 & 보급선</div>
     <div class="toolgrid">
       <button class="tool-btn active" data-tool="select">▤ 선택/이동</button>
       <button class="tool-btn" data-tool="pan">✋ 지도 이동</button>
-      <button class="tool-btn" data-tool="move-arrow">→ 이동</button>
-      <button class="tool-btn" data-tool="attack-arrow">➤ 공격</button>
+      <button class="tool-btn" data-tool="move-arrow">→ 이동 경로</button>
+      <button class="tool-btn" data-tool="attack-arrow">➤ 공격 축선</button>
       <button class="tool-btn" data-tool="defense-line">⊢ 방어선</button>
+      <button class="tool-btn" data-tool="supply-line" style="border-left:3px solid #d98a2b;">⋯ 보급선</button>
+    </div>
+
+    <div class="section-title">지형 & 주석</div>
+    <div class="toolgrid">
+      <button class="tool-btn" data-tool="river" style="border-left:3px solid #3b82b8;">〰 강 (도하)</button>
+      <button class="tool-btn" data-tool="hill" style="border-left:3px solid #8f7245;">⛰ 언덕 (고지)</button>
       <button class="tool-btn" data-tool="text">T 텍스트</button>
       <button class="tool-btn" data-tool="erase">✕ 지우개</button>
     </div>
 
     <div class="section-title">병과 배치 (선택 후 지도 터치)</div>
     <div id="unit-palette"></div>
+  </div>
+
+  <!-- 우측 1차 병력/보급 제원 & 2차 전장 변동률 설정 패널 -->
+  <div id="sim-panel">
+    <div class="section-title" style="margin-top:0;">
+      <span>1차 설정 · 부대 병력/보급/능력</span>
+      <button class="btn" id="sim-panel-hide" style="padding:1px 6px; font-size:10px;">숨기기 ▶</button>
+    </div>
+
+    <div id="no-unit-selected-msg" style="font-size:11px; color:var(--ink-dim); padding:4px 0;">
+      지도에서 부대를 선택하면 개별 병력(항공은 기체 대수), 1대1 전투력 및 보급 능력을 조정할 수 있습니다.
+    </div>
+
+    <div class="unit-spec-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px;">
+        <strong id="spec-target-title" style="color:var(--amber);">신규 부대 기본 제원</strong>
+        <span id="spec-echelon-badge" style="color:var(--olive-bright); font-size:10.5px;">중대 기준</span>
+      </div>
+      <div class="spec-grid">
+        <div class="spec-field">
+          <label id="spec-mp-label">병력 수 (명)</label>
+          <input type="number" id="spec-manpower" min="1" max="500000" step="1" value="150">
+        </div>
+        <div class="spec-field">
+          <label>1대1 전투력 (기본 1.0)</label>
+          <input type="number" id="spec-combat" min="0.1" max="10.0" step="0.1" value="1.0">
+        </div>
+        <div class="spec-field">
+          <label>화력/돌파 보정</label>
+          <input type="number" id="spec-attack" min="0.2" max="5.0" step="0.1" value="1.0">
+        </div>
+        <div class="spec-field">
+          <label>방어/엄폐 보정</label>
+          <input type="number" id="spec-defense" min="0.2" max="5.0" step="0.1" value="1.0">
+        </div>
+        <div class="spec-field" style="grid-column:span 2;">
+          <label>자체 보급/군수 지원 능력 (기본 1.0)</label>
+          <input type="number" id="spec-supply-cap" min="0.2" max="3.0" step="0.1" value="1.0">
+        </div>
+      </div>
+      <div style="margin-top:6px; display:flex; gap:5px;">
+        <button class="btn" id="apply-same-side-btn" style="flex:1; font-size:10.5px; padding:4px;">같은 진영 전체에 능력치 일괄적용</button>
+      </div>
+    </div>
+
+    <div class="section-title">2차 설정 · 전장 변동률 및 보급</div>
+    <div class="param-row">
+      <div class="param-head">
+        <span>보급선 엄격도 (보급 페널티 강도)</span>
+        <span class="param-val" id="val-supply">1.0x</span>
+      </div>
+      <input type="range" id="param-supply" min="0.0" max="2.5" step="0.1" value="1.0">
+      <span style="font-size:10px; color:var(--ink-dim);">보급선·보급부대 이탈 시 전투력 및 기동력 감소 폭</span>
+    </div>
+
+    <div class="param-row">
+      <div class="param-head">
+        <span>전장 난수 변동률 (불확실성)</span>
+        <span class="param-val" id="val-volatility">±20%</span>
+      </div>
+      <input type="range" id="param-volatility" min="0" max="60" step="5" value="20">
+    </div>
+
+    <div class="param-row">
+      <div class="param-head">
+        <span>지형 영향 계수 (강/언덕/방어선)</span>
+        <span class="param-val" id="val-terrain">1.0x</span>
+      </div>
+      <input type="range" id="param-terrain" min="0.5" max="2.5" step="0.1" value="1.0">
+    </div>
+
+    <div class="param-row">
+      <div class="param-head">
+        <span>교전 치사율 (소모 속도)</span>
+        <span class="param-val" id="val-lethality">1.0x</span>
+      </div>
+      <input type="range" id="param-lethality" min="0.3" max="2.5" step="0.1" value="1.0">
+    </div>
+
+    <div class="param-row" style="margin-bottom:2px;">
+      <div class="param-head">
+        <span>시뮬레이션 배속</span>
+        <span class="param-val" id="val-speed">1.0x</span>
+      </div>
+      <input type="range" id="param-speed" min="0.5" max="3.0" step="0.5" value="1.0">
+    </div>
   </div>
 
   <!-- 우측 하단 줌 & 화면 잠금 컨트롤 -->
@@ -433,37 +702,62 @@
     <button id="zoom-reset" title="중앙 맞춤" style="font-size:11px;">맞춤</button>
   </div>
 
-  <!-- 튜토리얼 모달 -->
-  <div id="tutorial-modal">
+  <!-- 시뮬레이션 작전 결과 보고서 모달 -->
+  <div id="result-modal" class="modal-backdrop">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>작전계획 지도 편집기 사용 가이드</h2>
+        <h2 id="result-title">작전 시뮬레이션 결과 보고서</h2>
+        <button class="btn" id="result-close-x" style="padding:3px 8px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="result-verdict" style="font-size:14px; font-weight:700; color:var(--amber); margin-bottom:4px;"></div>
+        <div id="result-sub-verdict" style="font-size:12px; color:var(--olive-bright); margin-bottom:10px;"></div>
+        <div class="report-summary">
+          <div class="report-box blue">
+            <strong style="color:#6eb0f5;">아군 피해 현황</strong>
+            <div id="report-blue-stats" style="margin-top:4px; font-size:12px;"></div>
+          </div>
+          <div class="report-box red">
+            <strong style="color:#f57c76;">적군 피해 현황</strong>
+            <div id="report-red-stats" style="margin-top:4px; font-size:12px;"></div>
+          </div>
+        </div>
+        <div style="font-size:11px; color:var(--olive-bright); margin-bottom:4px;">주요 교전 · 보급 · 병과 특화 로그</div>
+        <div class="report-log" id="report-log"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" id="report-restore-btn">↺ 초기 배치로 복원</button>
+        <button class="btn primary" id="result-close-btn">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 튜토리얼 모달 -->
+  <div id="tutorial-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>작전계획 시뮬레이터 v3 사용 가이드</h2>
         <button class="btn" id="tutorial-close-x" style="padding:3px 8px;">✕</button>
       </div>
       <div class="modal-body">
         <div class="tut-item">
-          <h3>1. 부대 배치 및 부대명 입력</h3>
-          <p>진영(<b>아군/적군</b>)과 <b>제대(분대~군단)</b>를 고른 뒤 원하는 <b>병과</b>를 선택하고 지도를 클릭/터치하면 부대가 배치됩니다.<br>
-          <b>선택/이동(▤)</b> 상태에서 부대를 <b>2번 연속 클릭(더블 탭)</b>하거나 상단의 <b>[수정]</b> 버튼을 누르면 부대명을 입력할 수 있습니다.</p>
+          <h3>1. 3가지 사전 작전 시나리오 (아군공세 · 적군공세 · 난전)</h3>
+          <p>상단의 <b>[아군공세]</b>, <b>[적군공세]</b>, <b>[난전]</b> 버튼을 누르면 지형, 보급선, 공격 축선, 방어선과 부대가 즉시 배치됩니다. 불러온 뒤 부대나 화살표를 자유롭게 수정하거나 바로 시뮬레이션을 실행할 수 있습니다.</p>
         </div>
         <div class="tut-item">
-          <h3>2. 이동·공격 화살표 및 방어선 그리기</h3>
-          <p><b>→ 이동</b>, <b>➤ 공격</b>, <b>⊢ 방어선</b> 도구를 선택하고 지도 위를 드래그해 자유롭게 선을 그립니다.<br>
-          • 화살표는 항상 <b>부대 심볼 아래 레이어</b>에 그려져 부대를 가리지 않습니다.<br>
-          • <b>방어선</b>은 지도에 배치된 적군 위치를 감지해 톱니 방향이 자동으로 적을 향하며, <b>선택/이동(▤)</b> 상태에서 방어선을 <b>2번 연속 클릭(더블 탭)</b>하면 방향이 즉시 반전됩니다.</p>
+          <h3>2. 보급선(⋯) 및 보급 능력에 따른 전투력 감소</h3>
+          <p>• <b>⋯ 보급선</b>이나 <b>보급/정비</b>·<b>지휘부</b> 부대로부터 멀어지면 보급률(%)이 하락하며 화력과 이동 속도가 최대 65%까지 감소합니다.</p>
         </div>
         <div class="tut-item">
-          <h3>3. 지도 자유 이동 및 확대/축소</h3>
-          <p>• <b>PC:</b> 마우스 휠로 확대/축소하며, 빈 배경 드래그, <b>우클릭 드래그</b>, 또는 <b>스페이스바 + 드래그</b>로 지도를 자유롭게 이동합니다. 좌측 도구창은 <b>[◀ 숨기기]</b>로 접을 수 있습니다.<br>
-          • <b>모바일:</b> <b>두 손가락</b>으로 지도를 확대/축소 및 이동할 수 있으며, <b>✋ 지도 이동</b> 도구를 누르면 한 손가락으로도 지도를 움직일 수 있습니다.</p>
-        </div>
-        <div class="tut-item">
-          <h3>4. 화면 잠금 (🔒) 편의 기능</h3>
-          <p>우측 하단의 <b>🔓 버튼</b>을 눌러 <b>🔒 화면 잠금</b>으로 전환하면 지도의 이동 및 확대/축소가 고정됩니다. 모바일에서 작전선을 긋거나 부대를 정밀하게 배치할 때 화면이 밀리는 것을 방지합니다.</p>
+          <h3>3. 병과별 특화 전투 로직 (대전차 · 항공 · 포병 · 대공)</h3>
+          <p>• <b>대전차(AT):</b> 기갑(2.6배)·기계화보병(2.0배) 관통 특화<br>
+          • <b>항공:</b> 기체 대수(대) 단위로 편성되며 강력한 공대지 타격 수행<br>
+          • <b>포병:</b> 사거리 245px 원거리 곡사 포격 지원 (초근접전 취약)<br>
+          • <b>대공:</b> 적 항공기 최우선 요격(3.1배) 및 경보병 대인 사격(2.1배)</p>
         </div>
         <div class="tut-item" style="margin-bottom:0;">
-          <h3>5. 배경 지도 업로드 및 이미지 저장</h3>
-          <p>상단 <b>배경 → 이미지</b>를 선택해 실제 작전 지도 이미지를 불러올 수 있으며, 작성이 끝나면 <b>[PNG 저장]</b>으로 결과물을 내려받습니다. (단축키: <b>Ctrl+Z</b> 실행취소, <b>Delete</b> 삭제)</p>
+          <h3>4. 지형(강/언덕) 및 조작 편의 기능</h3>
+          <p><b>〰 강</b>은 도하 페널티, <b>⛰ 언덕</b>은 고지 보너스를 주며, <b>방어선(⊢)</b>을 2번 연속 클릭하면 방향이 반전됩니다. 우측 하단 <b>🔓/🔒</b> 버튼으로 화면을 고정할 수 있습니다.</p>
         </div>
       </div>
       <div class="modal-footer">
@@ -493,29 +787,35 @@ const COLORS = {
 };
 
 const UNIT_TYPES = [
-  {key:'infantry', label:'보병'},
-  {key:'mech',      label:'기계화보병'},
-  {key:'armor',     label:'기갑'},
-  {key:'artillery', label:'포병'},
-  {key:'aa',        label:'대공'},
-  {key:'engineer',  label:'공병'},
-  {key:'recon',     label:'정찰'},
-  {key:'aviation',  label:'항공'},
-  {key:'medical',   label:'의무'},
-  {key:'logistics', label:'보급/정비'},
-  {key:'hq',        label:'지휘부'},
+  {key:'infantry',  label:'보병',       combat:1.0, atk:1.0, def:1.1, speed:42, supplyCap:1.0},
+  {key:'mech',      label:'기계화보병', combat:1.3, atk:1.3, def:1.2, speed:64, supplyCap:0.9},
+  {key:'armor',     label:'기갑',       combat:1.8, atk:1.8, def:1.4, speed:72, supplyCap:0.8},
+  {key:'antitank',  label:'대전차',     combat:1.2, atk:1.4, def:1.1, speed:40, supplyCap:1.0},
+  {key:'artillery', label:'포병',       combat:1.5, atk:2.0, def:0.65, speed:34, supplyCap:0.85},
+  {key:'aa',        label:'대공',       combat:1.2, atk:1.4, def:1.05, speed:44, supplyCap:0.95},
+  {key:'engineer',  label:'공병',       combat:1.0, atk:0.9, def:1.4, speed:42, supplyCap:1.15},
+  {key:'recon',     label:'정찰',       combat:0.9, atk:1.0, def:0.9, speed:80, supplyCap:1.1},
+  {key:'aviation',  label:'항공',       combat:2.4, atk:2.5, def:0.85, speed:120, supplyCap:0.85, isAir:true},
+  {key:'medical',   label:'의무',       combat:0.6, atk:0.5, def:1.0, speed:45, supplyCap:1.2},
+  {key:'logistics', label:'보급/정비',  combat:0.6, atk:0.5, def:0.95, speed:46, supplyCap:1.8},
+  {key:'hq',        label:'지휘부',     combat:1.1, atk:0.9, def:1.3, speed:40, supplyCap:1.5},
 ];
 
 const ECHELON_DEF = {
-  '분대': {type:'dot', n:1},
-  '소대': {type:'dot', n:3},
-  '중대': {type:'bar', n:1},
-  '대대': {type:'bar', n:2},
-  '연대': {type:'bar', n:3},
-  '여단': {type:'x',   n:1},
-  '사단': {type:'x',   n:2},
-  '군단': {type:'x',   n:3},
+  '분대': {type:'dot', n:1, mp:12,    air:2},
+  '소대': {type:'dot', n:3, mp:40,    air:4},
+  '중대': {type:'bar', n:1, mp:150,   air:12},
+  '대대': {type:'bar', n:2, mp:600,   air:24},
+  '연대': {type:'bar', n:3, mp:2000,  air:36},
+  '여단': {type:'x',   n:1, mp:4500,  air:48},
+  '사단': {type:'x',   n:2, mp:12000, air:72},
+  '군단': {type:'x',   n:3, mp:35000, air:120},
 };
+
+function getDefaultCount(typeKey, echelonName){
+  const ech = ECHELON_DEF[echelonName] || ECHELON_DEF['중대'];
+  return typeKey === 'aviation' ? ech.air : ech.mp;
+}
 
 // ---------- Viewport Pan, Zoom & Screen Lock ----------
 let view = { scale: 1, tx: 0, ty: 0, locked: false };
@@ -528,12 +828,13 @@ function applyTransform(){
 function fitCanvasToScreen(){
   const isMobile = window.innerWidth <= 860;
   const topOffset = 48;
-  const leftOffset = isMobile ? 0 : 225;
-  const availW = window.innerWidth - leftOffset;
+  const leftOffset = isMobile ? 0 : 242;
+  const rightOffset = (isMobile || state.appMode !== 'sim') ? 0 : 280;
+  const availW = Math.max(260, window.innerWidth - leftOffset - rightOffset);
   const availH = window.innerHeight - topOffset;
 
-  const sx = (availW - 24) / W;
-  const sy = (availH - 24) / H;
+  const sx = (availW - 20) / W;
+  const sy = (availH - 20) / H;
   view.scale = Math.max(0.2, Math.min(sx, sy, 1));
   view.tx = leftOffset + (availW - W * view.scale) / 2;
   view.ty = topOffset + (availH - H * view.scale) / 2;
@@ -572,20 +873,22 @@ zoomInBtn.addEventListener('click', () => zoomAt(1.25));
 zoomOutBtn.addEventListener('click', () => zoomAt(0.8));
 zoomResetBtn.addEventListener('click', () => { if(!view.locked) fitCanvasToScreen(); });
 
+// Modals
 const tutorialModal = document.getElementById('tutorial-modal');
-document.getElementById('tutorial-btn').addEventListener('click', () => {
-  tutorialModal.classList.add('open');
-});
-document.getElementById('tutorial-close-btn').addEventListener('click', () => {
-  tutorialModal.classList.remove('open');
-});
-document.getElementById('tutorial-close-x').addEventListener('click', () => {
-  tutorialModal.classList.remove('open');
-});
-tutorialModal.addEventListener('click', e => {
-  if(e.target === tutorialModal) tutorialModal.classList.remove('open');
+document.getElementById('tutorial-btn').addEventListener('click', () => tutorialModal.classList.add('open'));
+document.getElementById('tutorial-close-btn').addEventListener('click', () => tutorialModal.classList.remove('open'));
+document.getElementById('tutorial-close-x').addEventListener('click', () => tutorialModal.classList.remove('open'));
+tutorialModal.addEventListener('click', e => { if(e.target === tutorialModal) tutorialModal.classList.remove('open'); });
+
+const resultModal = document.getElementById('result-modal');
+document.getElementById('result-close-btn').addEventListener('click', () => resultModal.classList.remove('open'));
+document.getElementById('result-close-x').addEventListener('click', () => resultModal.classList.remove('open'));
+document.getElementById('report-restore-btn').addEventListener('click', () => {
+  resultModal.classList.remove('open');
+  restoreInitialDeployment();
 });
 
+// Sidebars toggle
 const sidebar = document.getElementById('sidebar');
 const pcSidebarToggle = document.getElementById('pc-sidebar-toggle');
 document.getElementById('pc-collapse-btn').addEventListener('click', () => {
@@ -597,7 +900,44 @@ pcSidebarToggle.addEventListener('click', () => {
   pcSidebarToggle.classList.remove('visible');
 });
 
-// ---------- App State ----------
+const simPanel = document.getElementById('sim-panel');
+const simPanelToggle = document.getElementById('sim-panel-toggle');
+document.getElementById('sim-panel-hide').addEventListener('click', () => {
+  simPanel.classList.add('collapsed');
+  simPanelToggle.classList.add('visible');
+});
+simPanelToggle.addEventListener('click', () => {
+  simPanel.classList.remove('collapsed');
+  simPanelToggle.classList.remove('visible');
+});
+
+
+function setAppMode(newMode){
+  if(newMode !== 'editor' && newMode !== 'sim') return;
+  if(newMode === 'editor' && simState.running){
+    stopSimulation(false);
+  }
+  state.appMode = newMode;
+  const isEditor = (newMode === 'editor');
+  document.body.classList.toggle('editor-only', isEditor);
+  document.getElementById('mode-editor-btn').classList.toggle('active-mode', isEditor);
+  document.getElementById('mode-sim-btn').classList.toggle('active-mode', !isEditor);
+  if(isEditor){
+    simPanel.classList.add('collapsed');
+    simPanelToggle.classList.remove('visible');
+    simHud.classList.remove('visible');
+  } else {
+    simPanel.classList.remove('collapsed');
+    simPanelToggle.classList.remove('visible');
+  }
+  fitCanvasToScreen();
+  render();
+}
+
+document.getElementById('mode-editor-btn').addEventListener('click', () => setAppMode('editor'));
+document.getElementById('mode-sim-btn').addEventListener('click', () => setAppMode('sim'));
+
+// ---------- App State & 3대 작전 시나리오 프리셋 ----------
 let state = {
   bgMode: 'grid',
   bgImage: null,
@@ -605,10 +945,275 @@ let state = {
   echelon: '중대',
   tool: 'select',
   unitType: null,
+  appMode: 'editor', // 'editor' (작계편집용 우선) | 'sim' (시뮬레이션용)
+  scenario: 'friendly-offensive', // 'friendly-offensive' | 'enemy-offensive' | 'melee' | 'custom'
   objects: [],
   selectedId: null,
 };
 let nextId = 1;
+
+function makeUnitObj(x, y, type, side, echelon, name, customMult){
+  const uMeta = UNIT_TYPES.find(u => u.key === type) || UNIT_TYPES[0];
+  const baseCount = getDefaultCount(type, echelon);
+  const mp = Math.max(1, Math.round(baseCount * (customMult?.mp || 1)));
+  return {
+    id: nextId++,
+    kind: 'unit',
+    x, y,
+    type, side, echelon,
+    name: name || '',
+    manpower: mp,
+    maxManpower: mp,
+    combat: +(uMeta.combat * (customMult?.combat || 1)).toFixed(2),
+    atk: +(uMeta.atk * (customMult?.atk || 1)).toFixed(2),
+    def: +(uMeta.def * (customMult?.def || 1)).toFixed(2),
+    supplyCap: uMeta.supplyCap
+  };
+}
+
+function loadScenarioPreset(presetKey, skipConfirm){
+  if(simState.running) stopSimulation(false);
+  if(!skipConfirm && state.objects.length > 0){
+    const names = {'friendly-offensive':'아군공세', 'enemy-offensive':'적군공세', 'melee':'난전'};
+    if(!confirm(`현재 배치된 내용을 지우고 [${names[presetKey]}] 시나리오를 불러올까요?`)) return;
+  }
+
+  saveHistory();
+  state.objects = [];
+  state.selectedId = null;
+  state.scenario = presetKey;
+  simState.backupObjects = null;
+  document.getElementById('sim-reset-btn').style.display = 'none';
+  simHud.classList.remove('visible');
+
+  document.querySelectorAll('.preset-btn').forEach(b => {
+    b.classList.toggle('active-preset', b.dataset.preset === presetKey);
+  });
+
+  if(presetKey === 'friendly-offensive'){
+    // 시나리오 1: 아군공세 (도하 돌파 및 고지 점령 작전)
+    state.objects.push(
+      {id: nextId++, kind:'terrain', style:'river', points:[{x:630,y:70},{x:615,y:280},{x:645,y:510},{x:620,y:830}]},
+      {id: nextId++, kind:'terrain', style:'hill', points:[{x:870,y:210},{x:910,y:340},{x:890,y:450}]},
+      {id: nextId++, kind:'terrain', style:'hill', points:[{x:880,y:560},{x:920,y:680},{x:895,y:780}]},
+
+      // 아군 보급선 및 적군 방어선
+      {id: nextId++, kind:'arrow', style:'supply', side:'friendly', points:[{x:120,y:450},{x:330,y:450},{x:520,y:450}]},
+      {id: nextId++, kind:'arrow', style:'defense', side:'enemy', flip:true, points:[{x:760,y:190},{x:780,y:430},{x:765,y:760}]},
+      {id: nextId++, kind:'arrow', style:'supply', side:'enemy', points:[{x:1260,y:460},{x:1050,y:460},{x:870,y:460}]},
+
+      // 아군 공격 주력 (좌측 -> 우측 돌파)
+      makeUnitObj(350, 260, 'armor', 'friendly', '대대', '제1기갑대대', {combat:1.15}),
+      makeUnitObj(350, 410, 'mech', 'friendly', '대대', '제2기보대대', {combat:1.1}),
+      makeUnitObj(350, 560, 'infantry', 'friendly', '대대', '제3보병대대', {combat:1.05}),
+      makeUnitObj(360, 710, 'engineer', 'friendly', '중대', '도하공병대'),
+      makeUnitObj(210, 340, 'artillery', 'friendly', '대대', '자주포대대'),
+      makeUnitObj(210, 560, 'aviation', 'friendly', '중대', '근접항공지원대'),
+      makeUnitObj(180, 450, 'logistics', 'friendly', '중대', '전방보급소'),
+
+      // 아군 공격 축선
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:350,y:260},{x:620,y:280},{x:860,y:310}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:350,y:410},{x:635,y:430},{x:860,y:450}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:350,y:560},{x:630,y:600},{x:870,y:640}]},
+      {id: nextId++, kind:'arrow', style:'move', side:'friendly', points:[{x:360,y:710},{x:615,y:700}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:210,y:560},{x:630,y:420},{x:920,y:380}]},
+
+      // 적군 방어 제대
+      makeUnitObj(820, 260, 'antitank', 'enemy', '중대', '적 대전차중대'),
+      makeUnitObj(830, 420, 'infantry', 'enemy', '대대', '적 제1방어대대'),
+      makeUnitObj(825, 620, 'infantry', 'enemy', '대대', '적 제2방어대대'),
+      makeUnitObj(980, 360, 'aa', 'enemy', '중대', '적 방공포대'),
+      makeUnitObj(1020, 520, 'artillery', 'enemy', '중대', '적 곡사포대'),
+      makeUnitObj(1150, 460, 'hq', 'enemy', '대대', '적 연대지휘소'),
+
+      {id: nextId++, kind:'text', x:550, y:50, text:'[시나리오 1] 아군 도하 공세 작전'}
+    );
+  } else if(presetKey === 'enemy-offensive'){
+    // 시나리오 2: 적군공세 (아군 종심 방어선 고수 작전)
+    state.objects.push(
+      {id: nextId++, kind:'terrain', style:'hill', points:[{x:470,y:180},{x:450,y:360},{x:470,y:520}]},
+      {id: nextId++, kind:'terrain', style:'hill', points:[{x:475,y:590},{x:455,y:720},{x:480,y:810}]},
+      {id: nextId++, kind:'terrain', style:'river', points:[{x:830,y:80},{x:810,y:450},{x:840,y:830}]},
+
+      // 아군 방어선 및 보급선
+      {id: nextId++, kind:'arrow', style:'defense', side:'friendly', flip:false, points:[{x:540,y:170},{x:525,y:450},{x:545,y:780}]},
+      {id: nextId++, kind:'arrow', style:'supply', side:'friendly', points:[{x:140,y:460},{x:330,y:460},{x:500,y:460}]},
+      {id: nextId++, kind:'arrow', style:'supply', side:'enemy', points:[{x:1260,y:450},{x:1040,y:450},{x:860,y:450}]},
+
+      // 아군 방어 제대 (고지 및 방어선 배치)
+      makeUnitObj(480, 260, 'antitank', 'friendly', '중대', '제1대전차중대'),
+      makeUnitObj(475, 430, 'infantry', 'friendly', '대대', '제1보병대대'),
+      makeUnitObj(485, 640, 'infantry', 'friendly', '대대', '제2보병대대'),
+      makeUnitObj(330, 340, 'aa', 'friendly', '중대', '방공중대'),
+      makeUnitObj(310, 560, 'artillery', 'friendly', '대대', '화력지원포병'),
+      makeUnitObj(200, 460, 'logistics', 'friendly', '중대', '사단보급창'),
+
+      // 적군 대규모 기계화·기갑 공세 제대 (우측 -> 좌측 돌격)
+      makeUnitObj(1020, 230, 'armor', 'enemy', '대대', '적 근위기갑대대', {combat:1.1}),
+      makeUnitObj(1030, 410, 'mech', 'enemy', '대대', '적 제1기계화대대'),
+      makeUnitObj(1020, 610, 'armor', 'enemy', '대대', '적 제2기갑대대'),
+      makeUnitObj(1170, 320, 'aviation', 'enemy', '중대', '적 공격헬기편대'),
+      makeUnitObj(1180, 540, 'artillery', 'enemy', '대대', '적 포병연대'),
+      makeUnitObj(1220, 450, 'hq', 'enemy', '대대', '적 전방지휘부'),
+
+      // 적군 공격 축선
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1020,y:230},{x:780,y:250},{x:510,y:265}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1030,y:410},{x:790,y:420},{x:505,y:435}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1020,y:610},{x:780,y:625},{x:515,y:640}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1170,y:320},{x:820,y:370},{x:490,y:420}]},
+
+      {id: nextId++, kind:'text', x:530, y:50, text:'[시나리오 2] 적군 대규모 공세 방어전'}
+    );
+  } else if(presetKey === 'melee'){
+    // 시나리오 3: 난전 (중앙 고지 및 도하 거점을 둘러싼 쌍방 기동 조우전)
+    state.objects.push(
+      {id: nextId++, kind:'terrain', style:'hill', points:[{x:680,y:240},{x:710,y:440},{x:685,y:650}]},
+      {id: nextId++, kind:'terrain', style:'river', points:[{x:420,y:620},{x:690,y:730},{x:980,y:630}]},
+
+      // 양측 보급선
+      {id: nextId++, kind:'arrow', style:'supply', side:'friendly', points:[{x:140,y:440},{x:340,y:440}]},
+      {id: nextId++, kind:'arrow', style:'supply', side:'enemy', points:[{x:1260,y:440},{x:1060,y:440}]},
+
+      // 아군 혼성 기동부대 (중앙 및 우회 기동)
+      makeUnitObj(360, 230, 'recon', 'friendly', '중대', '수색중대'),
+      makeUnitObj(370, 380, 'armor', 'friendly', '대대', '돌격기갑대대'),
+      makeUnitObj(370, 540, 'mech', 'friendly', '대대', '기계화보병대대'),
+      makeUnitObj(230, 310, 'aviation', 'friendly', '중대', '전투비행편대'),
+      makeUnitObj(220, 440, 'artillery', 'friendly', '중대', '자주포중대'),
+      makeUnitObj(230, 570, 'aa', 'friendly', '중대', '야전방공대'),
+
+      // 적군 혼성 기동부대 (중앙 및 우회 기동)
+      makeUnitObj(1040, 230, 'mech', 'enemy', '대대', '적 강습기보대대'),
+      makeUnitObj(1030, 390, 'armor', 'enemy', '대대', '적 선봉기갑대대'),
+      makeUnitObj(1040, 550, 'antitank', 'enemy', '대대', '적 대전차대대'),
+      makeUnitObj(1170, 310, 'aviation', 'enemy', '중대', '적 요격편대'),
+      makeUnitObj(1180, 440, 'artillery', 'enemy', '중대', '적 로켓포대'),
+      makeUnitObj(1170, 570, 'aa', 'enemy', '중대', '적 대공포대'),
+
+      // 쌍방 교차 공격 축선 (난전 유도)
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:360,y:230},{x:690,y:270},{x:980,y:360}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:370,y:380},{x:695,y:430},{x:990,y:420}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:370,y:540},{x:680,y:590},{x:990,y:550}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'friendly', points:[{x:230,y:310},{x:680,y:390},{x:1020,y:440}]},
+
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1040,y:230},{x:710,y:290},{x:410,y:370}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1030,y:390},{x:700,y:440},{x:410,y:430}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1040,y:550},{x:710,y:580},{x:410,y:530}]},
+      {id: nextId++, kind:'arrow', style:'attack', side:'enemy', points:[{x:1170,y:310},{x:710,y:410},{x:380,y:450}]},
+
+      {id: nextId++, kind:'text', x:530, y:50, text:'[시나리오 3] 중앙 고지 쟁탈 난전'}
+    );
+  }
+
+  updateSelectionBar();
+  render();
+}
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    loadScenarioPreset(btn.dataset.preset, false);
+  });
+});
+
+// ---------- 1차 & 2차 설정 바인딩 ----------
+const specTargetTitle = document.getElementById('spec-target-title');
+const specEchelonBadge = document.getElementById('spec-echelon-badge');
+const specMpLabel = document.getElementById('spec-mp-label');
+const specManpower = document.getElementById('spec-manpower');
+const specCombat = document.getElementById('spec-combat');
+const specAttack = document.getElementById('spec-attack');
+const specDefense = document.getElementById('spec-defense');
+const specSupplyCap = document.getElementById('spec-supply-cap');
+const noUnitMsg = document.getElementById('no-unit-selected-msg');
+
+const paramSupply = document.getElementById('param-supply');
+const paramVolatility = document.getElementById('param-volatility');
+const paramTerrain = document.getElementById('param-terrain');
+const paramLethality = document.getElementById('param-lethality');
+const paramSpeed = document.getElementById('param-speed');
+
+paramSupply.addEventListener('input', () => {
+  document.getElementById('val-supply').textContent = `${parseFloat(paramSupply.value).toFixed(1)}x`;
+});
+paramVolatility.addEventListener('input', () => {
+  document.getElementById('val-volatility').textContent = `±${paramVolatility.value}%`;
+});
+paramTerrain.addEventListener('input', () => {
+  document.getElementById('val-terrain').textContent = `${parseFloat(paramTerrain.value).toFixed(1)}x`;
+});
+paramLethality.addEventListener('input', () => {
+  document.getElementById('val-lethality').textContent = `${parseFloat(paramLethality.value).toFixed(1)}x`;
+});
+paramSpeed.addEventListener('input', () => {
+  document.getElementById('val-speed').textContent = `${parseFloat(paramSpeed.value).toFixed(1)}x`;
+});
+
+function syncSpecPanel(){
+  const selObj = state.objects.find(o => o.id === state.selectedId && o.kind === 'unit');
+  if(selObj){
+    noUnitMsg.style.display = 'none';
+    const uMeta = UNIT_TYPES.find(u => u.key === selObj.type);
+    const sideLabel = selObj.side === 'friendly' ? '아군' : '적군';
+    specTargetTitle.textContent = `${sideLabel} ${selObj.name || (uMeta ? uMeta.label : '부대')}`;
+    specEchelonBadge.textContent = `${selObj.echelon} · 선택됨`;
+    specMpLabel.textContent = selObj.type === 'aviation' ? '항공기 대수 (대)' : '병력 수 (명)';
+    specManpower.value = Math.round(selObj.manpower);
+    specCombat.value = selObj.combat;
+    specAttack.value = selObj.atk;
+    specDefense.value = selObj.def;
+    specSupplyCap.value = selObj.supplyCap !== undefined ? selObj.supplyCap : 1.0;
+  } else {
+    noUnitMsg.style.display = 'block';
+    const activeType = state.unitType || 'infantry';
+    const uMeta = UNIT_TYPES.find(u => u.key === activeType);
+    const isAir = activeType === 'aviation';
+    specTargetTitle.textContent = state.unitType ? `신규 ${uMeta.label} 제원` : '신규 부대 기본 제원';
+    specEchelonBadge.textContent = isAir ? `${state.echelon} (항공편제)` : `${state.echelon} 기준`;
+    specMpLabel.textContent = isAir ? '항공기 대수 (대)' : '병력 수 (명)';
+    specManpower.value = getDefaultCount(activeType, state.echelon);
+    specCombat.value = uMeta ? uMeta.combat : 1.0;
+    specAttack.value = uMeta ? uMeta.atk : 1.0;
+    specDefense.value = uMeta ? uMeta.def : 1.0;
+    specSupplyCap.value = uMeta ? uMeta.supplyCap : 1.0;
+  }
+}
+
+function applySpecInputsToSelected(){
+  const selObj = state.objects.find(o => o.id === state.selectedId && o.kind === 'unit');
+  if(!selObj) return;
+  const mp = Math.max(1, parseInt(specManpower.value, 10) || 1);
+  selObj.manpower = mp;
+  selObj.maxManpower = mp;
+  selObj.combat = Math.max(0.1, parseFloat(specCombat.value) || 1.0);
+  selObj.atk = Math.max(0.1, parseFloat(specAttack.value) || 1.0);
+  selObj.def = Math.max(0.1, parseFloat(specDefense.value) || 1.0);
+  selObj.supplyCap = Math.max(0.1, parseFloat(specSupplyCap.value) || 1.0);
+  render();
+}
+
+[specManpower, specCombat, specAttack, specDefense, specSupplyCap].forEach(inp => {
+  inp.addEventListener('change', applySpecInputsToSelected);
+});
+
+document.getElementById('apply-same-side-btn').addEventListener('click', () => {
+  const selObj = state.objects.find(o => o.id === state.selectedId && o.kind === 'unit');
+  const targetSide = selObj ? selObj.side : state.side;
+  const cVal = Math.max(0.1, parseFloat(specCombat.value) || 1.0);
+  const aVal = Math.max(0.1, parseFloat(specAttack.value) || 1.0);
+  const dVal = Math.max(0.1, parseFloat(specDefense.value) || 1.0);
+  const sVal = Math.max(0.1, parseFloat(specSupplyCap.value) || 1.0);
+  saveHistory();
+  state.objects.forEach(o => {
+    if(o.kind === 'unit' && o.side === targetSide){
+      o.combat = cVal;
+      o.atk = aVal;
+      o.def = dVal;
+      o.supplyCap = sVal;
+    }
+  });
+  render();
+  alert(`${targetSide === 'friendly' ? '아군' : '적군'} 전체 부대에 1대1 전투력, 공방 보정 및 보급 능력이 일괄 적용되었습니다.`);
+});
 
 // ---------- Mobile Drawer & Status ----------
 const drawerToggle = document.getElementById('drawer-toggle');
@@ -623,8 +1228,10 @@ drawerToggle.addEventListener('click', () => {
 function updateStatusLabel(){
   const sideStr = state.side === 'friendly' ? '아군' : '적군';
   const toolNames = {
-    'select':'선택/이동', 'pan':'지도 이동', 'move-arrow':'이동 화살표',
-    'attack-arrow':'공격 화살표', 'defense-line':'방어선',
+    'select':'선택/이동', 'pan':'지도 이동', 'move-arrow':'이동 경로',
+    'attack-arrow':'공격 축선', 'defense-line':'방어선',
+    'supply-line':'보급선',
+    'river':'강 그리기', 'hill':'언덕 그리기',
     'text':'텍스트', 'erase':'지우개'
   };
   let tName = toolNames[state.tool] || '';
@@ -651,9 +1258,12 @@ UNIT_TYPES.forEach(u => {
   btn.addEventListener('click', () => {
     state.unitType = u.key;
     state.tool = 'place-unit';
+    state.selectedId = null;
+    updateSelectionBar();
     document.querySelectorAll('.unit-btn').forEach(b=>b.classList.remove('active'));
     btn.classList.add('active');
     document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
+    syncSpecPanel();
     updateStatusLabel();
     if(window.innerWidth <= 860){
       sidebar.classList.add('collapsed');
@@ -705,6 +1315,7 @@ document.getElementById('side-enemy').addEventListener('click', ()=>{
 });
 document.getElementById('echelon-select').addEventListener('change', e=>{
   state.echelon = e.target.value;
+  syncSpecPanel();
   updateStatusLabel();
 });
 
@@ -716,6 +1327,7 @@ const selDelBtn = document.getElementById('sel-del-btn');
 
 function updateSelectionBar(){
   const obj = state.objects.find(o => o.id === state.selectedId);
+  syncSpecPanel();
   if(!obj){
     selBar.classList.remove('visible');
     return;
@@ -766,10 +1378,15 @@ bgFile.addEventListener('change', ()=>{
 document.getElementById('undo-btn').addEventListener('click', undo);
 
 document.getElementById('clear-btn').addEventListener('click', ()=>{
-  if(confirm('지도에 배치한 모든 기호와 화살표를 지울까요?')){
+  if(simState.running) stopSimulation(false);
+  if(confirm('지도에 배치한 모든 부대, 지형, 보급선, 화살표를 지울까요?')){
     saveHistory();
     state.objects = [];
     state.selectedId = null;
+    state.scenario = 'custom';
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active-preset'));
+    simState.backupObjects = null;
+    document.getElementById('sim-reset-btn').style.display = 'none';
     updateSelectionBar();
     render();
   }
@@ -780,12 +1397,12 @@ document.getElementById('export-btn').addEventListener('click', ()=>{
   updateSelectionBar();
   render();
   const link = document.createElement('a');
-  link.download = '작전계획_지도.png';
+  link.download = '작전계획_시뮬레이션.png';
   link.href = canvas.toDataURL('image/png');
   link.click();
 });
 
-// ---------- Drawing primitives ----------
+// ---------- Drawing Primitives ----------
 function drawGrid(){
   ctx.fillStyle = COLORS.paper;
   ctx.fillRect(0,0,W,H);
@@ -812,6 +1429,97 @@ function drawImageBg(){
     const dw = img.width*scale, dh = img.height*scale;
     ctx.drawImage(img, (W-dw)/2, (H-dh)/2, dw, dh);
   }
+}
+
+function drawRiver(points){
+  if(points.length < 2) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(214, 198, 165, 0.9)';
+  ctx.lineWidth = 28;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(56, 134, 196, 0.85)';
+  ctx.lineWidth = 20;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(186, 226, 255, 0.7)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 12]);
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHill(points){
+  if(points.length < 2) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(143, 114, 69, 0.35)';
+  ctx.lineWidth = 64;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(133, 102, 54, 0.45)';
+  ctx.lineWidth = 38;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(97, 72, 34, 0.8)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSupplyLine(points, side){
+  if(points.length < 2) return;
+  const color = side === 'friendly' ? '#2c77b8' : '#c95628';
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.strokeStyle = side === 'friendly' ? 'rgba(61, 126, 194, 0.14)' : 'rgba(214, 73, 64, 0.14)';
+  ctx.lineWidth = 34;
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 6;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3.2;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  traceSmoothPath(ctx, points);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+  const samples = resampleByDistance(points, 85);
+  samples.forEach(s => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(s.pos.x - 4.5, s.pos.y - 4.5, 9, 9);
+    ctx.fillStyle = color;
+    ctx.fillRect(s.pos.x - 3, s.pos.y - 3, 6, 6);
+  });
+
+  ctx.restore();
 }
 
 function drawEchelonMarks(cx, top, echelon, strokeColor){
@@ -847,17 +1555,26 @@ function drawEchelonMarks(cx, top, echelon, strokeColor){
   }
 }
 
-function drawUnitSymbol(context, x, y, scale, type, side, label, mini){
+function drawUnitSymbol(context, x, y, scale, type, side, label, mini, unitObj){
   const c = context || ctx;
   const frameW = 56*scale, frameH = 34*scale;
   const fill = side==='friendly' ? COLORS.friendly : COLORS.enemy;
   const dark = side==='friendly' ? COLORS.friendlyDark : COLORS.enemyDark;
 
+  const isRouted = unitObj && unitObj.manpower <= 0;
   c.save();
-  c.translate(x,y);
+  if(isRouted) c.globalAlpha = 0.35;
+
+  let shakeX = 0, shakeY = 0;
+  if(unitObj && unitObj.hitFlash > 0){
+    shakeX = (Math.random() - 0.5) * 4;
+    shakeY = (Math.random() - 0.5) * 4;
+  }
+
+  c.translate(x + shakeX, y + shakeY);
   c.lineWidth = 2.4*scale;
   c.strokeStyle = dark;
-  c.fillStyle = fill;
+  c.fillStyle = (unitObj && unitObj.hitFlash > 0) ? '#ffffff' : fill;
 
   if(side==='friendly'){
     roundRect(c, -frameW/2, -frameH/2, frameW, frameH, 3*scale);
@@ -892,27 +1609,65 @@ function drawUnitSymbol(context, x, y, scale, type, side, label, mini){
 
   if(!mini){
     c.save();
+    if(isRouted) c.globalAlpha = 0.45;
     c.translate(x,y);
     c.save();
-    c.fillStyle = 'rgba(233, 230, 218, 0.82)';
+    c.fillStyle = 'rgba(233, 230, 218, 0.85)';
     c.fillRect(-16*scale, -frameH/2 - 15*scale, 32*scale, 13*scale);
     c.restore();
 
     drawEchelonMarks(0, -frameH/2-8*scale, state_echelonFor(label), dark);
+
+    if(unitObj && state.appMode === 'sim'){
+      const ratio = Math.max(0, Math.min(1, unitObj.manpower / (unitObj.maxManpower || 1)));
+      const barW = 54 * scale;
+      const barY = frameH/2 + 5 * scale;
+      c.fillStyle = 'rgba(20, 23, 15, 0.85)';
+      c.fillRect(-barW/2 - 1, barY - 1, barW + 2, 6);
+      c.fillStyle = ratio > 0.5 ? '#59c962' : (ratio > 0.25 ? '#e0a938' : '#e04840');
+      c.fillRect(-barW/2, barY, barW * ratio, 4);
+
+      const supLevel = unitObj.supplyLevel !== undefined ? unitObj.supplyLevel : 1.0;
+      if(!isRouted && supLevel < 0.85){
+        const supPct = Math.round(supLevel * 100);
+        c.font = 'bold 9.5px Consolas, "Malgun Gothic", monospace';
+        c.textAlign = 'left';
+        c.lineWidth = 2.8;
+        c.strokeStyle = 'rgba(20,23,15,0.9)';
+        const supTag = supLevel < 0.55 ? `⚠보급${supPct}%` : `보급${supPct}%`;
+        c.strokeText(supTag, frameW/2 + 4, -frameH/2 + 6);
+        c.fillStyle = supLevel < 0.55 ? '#ff6b6b' : '#ffd166';
+        c.fillText(supTag, frameW/2 + 4, -frameH/2 + 6);
+      }
+
+      const unitWord = unitObj.type === 'aviation' ? '대' : '명';
+      const mpText = isRouted ? '궤멸' : `${Math.round(unitObj.manpower)}${unitWord} (x${unitObj.combat.toFixed(1)})`;
+      c.font = `bold 10.5px Consolas, 'Malgun Gothic', monospace`;
+      c.textAlign = 'center';
+      c.lineWidth = 3;
+      c.strokeStyle = 'rgba(255,255,255,0.92)';
+      c.strokeText(mpText, 0, barY + 15);
+      c.fillStyle = isRouted ? '#a82820' : '#1b2414';
+      c.fillText(mpText, 0, barY + 15);
+    }
+
     c.restore();
+
     if(label && label.name){
       c.save();
       c.font = `bold ${12*scale}px Consolas, 'Malgun Gothic', monospace`;
       c.textAlign = 'center';
       c.lineWidth = 3.5;
       c.strokeStyle = 'rgba(255,255,255,0.92)';
-      c.strokeText(label.name, x, y+frameH/2+16*scale);
+      const nameY = (unitObj && state.appMode === 'sim') ? (y + frameH/2 + 32*scale) : (y + frameH/2 + 16*scale);
+      c.strokeText(label.name, x, nameY);
       c.fillStyle = '#20220f';
-      c.fillText(label.name, x, y+frameH/2+16*scale);
+      c.fillText(label.name, x, nameY);
       c.restore();
     }
   }
 }
+
 function state_echelonFor(label){
   return (label && label.echelon) ? label.echelon : state.echelon;
 }
@@ -949,6 +1704,13 @@ function drawBranchIcon(c, type, w, h, scale){
       c.beginPath();
       c.ellipse(0,0,hw*1.05,hh*0.75,0,0,Math.PI*2);
       c.fill();
+      break;
+    case 'antitank':
+      c.beginPath();
+      c.moveTo(-hw*0.85, hh*0.85);
+      c.lineTo(0, -hh*0.85);
+      c.lineTo(hw*0.85, hh*0.85);
+      c.stroke();
       break;
     case 'artillery':
       c.beginPath();
@@ -1223,8 +1985,16 @@ function render(){
   else drawImageBg();
 
   state.objects.forEach(o=>{
+    if(o.kind==='terrain' && o.style==='hill') drawHill(o.points);
+  });
+  state.objects.forEach(o=>{
+    if(o.kind==='terrain' && o.style==='river') drawRiver(o.points);
+  });
+
+  state.objects.forEach(o=>{
     if(o.kind==='arrow'){
-      if(o.style==='move') drawMoveArrow(o.points, o.side);
+      if(o.style==='supply') drawSupplyLine(o.points, o.side);
+      else if(o.style==='move') drawMoveArrow(o.points, o.side);
       else if(o.style==='attack') drawAttackArrow(o.points, o.side);
       else if(o.style==='defense') drawDefenseLine(o.points, o.side, o.flip);
     }
@@ -1232,14 +2002,17 @@ function render(){
 
   if(previewObj){
     const o = previewObj;
-    if(o.style==='move') drawMoveArrow(o.points, o.side);
+    if(o.style==='river') drawRiver(o.points);
+    else if(o.style==='hill') drawHill(o.points);
+    else if(o.style==='supply') drawSupplyLine(o.points, o.side);
+    else if(o.style==='move') drawMoveArrow(o.points, o.side);
     else if(o.style==='attack') drawAttackArrow(o.points, o.side);
     else if(o.style==='defense') drawDefenseLine(o.points, o.side, o.flip);
   }
 
   state.objects.forEach(o=>{
     if(o.kind==='unit'){
-      drawUnitSymbol(ctx, o.x, o.y, 1, o.type, o.side, {name:o.name, echelon:o.echelon}, false);
+      drawUnitSymbol(ctx, o.x, o.y, 1, o.type, o.side, {name:o.name, echelon:o.echelon}, false, o);
     }
   });
 
@@ -1257,7 +2030,66 @@ function render(){
     }
   });
 
-  if(state.selectedId !== null){
+  simState.effects.forEach(ef => {
+    if(ef.type === 'tracer'){
+      ctx.save();
+      ctx.strokeStyle = ef.side === 'friendly' ? '#70c4ff' : '#ff867c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(ef.x1, ef.y1);
+      ctx.lineTo(ef.x2, ef.y2);
+      ctx.stroke();
+      ctx.restore();
+    } else if(ef.type === 'artilleryArc'){
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ef.life);
+      ctx.strokeStyle = ef.side === 'friendly' ? '#2c82d6' : '#e0483e';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 4]);
+      const midX = (ef.x1 + ef.x2) / 2;
+      const midY = (ef.y1 + ef.y2) / 2 - Math.min(90, Math.hypot(ef.x2 - ef.x1, ef.y2 - ef.y1) * 0.38);
+      ctx.beginPath();
+      ctx.moveTo(ef.x1, ef.y1);
+      ctx.quadraticCurveTo(midX, midY, ef.x2, ef.y2);
+      ctx.stroke();
+      ctx.restore();
+    } else if(ef.type === 'aaFlak'){
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ef.life);
+      ctx.strokeStyle = '#ffdf70';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ef.x1, ef.y1);
+      ctx.lineTo(ef.x2, ef.y2);
+      ctx.stroke();
+      ctx.fillStyle = '#333333';
+      ctx.beginPath();
+      ctx.arc(ef.x2, ef.y2, 5, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    } else if(ef.type === 'burst'){
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ef.life);
+      ctx.fillStyle = ef.color || '#ffae34';
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, (1 - ef.life) * (ef.radius || 24) + 4, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    } else if(ef.type === 'floatText'){
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ef.life);
+      ctx.font = 'bold 11.5px Consolas, "Malgun Gothic", monospace';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.strokeText(ef.text, ef.x, ef.y);
+      ctx.fillStyle = ef.color || '#ffe066';
+      ctx.fillText(ef.text, ef.x, ef.y);
+      ctx.restore();
+    }
+  });
+
+  if(state.selectedId !== null && !simState.running){
     const selObj = state.objects.find(o => o.id === state.selectedId);
     if(selObj){
       ctx.save();
@@ -1272,21 +2104,22 @@ function render(){
 }
 
 function getBBox(o){
-  if(o.kind==='unit') return {x:o.x-34,y:o.y-30,w:68,h:80};
+  if(o.kind==='unit') return {x:o.x-34,y:o.y-30,w:68,h:92};
   if(o.kind==='text'){
     ctx.font = 'bold 20px Consolas, "Malgun Gothic", monospace';
     return {x:o.x-2,y:o.y-20,w:ctx.measureText(o.text).width+4,h:26};
   }
-  if(o.kind==='arrow'){
+  if(o.kind==='arrow' || o.kind==='terrain'){
+    const pad = o.kind==='terrain' ? 24 : 16;
     const xs=o.points.map(p=>p.x), ys=o.points.map(p=>p.y);
-    const minX=Math.min(...xs)-16, maxX=Math.max(...xs)+16;
-    const minY=Math.min(...ys)-16, maxY=Math.max(...ys)+16;
+    const minX=Math.min(...xs)-pad, maxX=Math.max(...xs)+pad;
+    const minY=Math.min(...ys)-pad, maxY=Math.max(...ys)+pad;
     return {x:minX,y:minY,w:maxX-minX,h:maxY-minY};
   }
 }
 
 function hitTest(px,py){
-  const priority = ['text', 'unit', 'arrow'];
+  const priority = ['text', 'unit', 'arrow', 'terrain'];
   for(const kind of priority){
     for(let i=state.objects.length-1;i>=0;i--){
       const o = state.objects[i];
@@ -1296,6 +2129,554 @@ function hitTest(px,py){
     }
   }
   return null;
+}
+
+// ---------- 작전 시뮬레이션 엔진 ----------
+let simState = {
+  running: false,
+  rafId: null,
+  lastTs: 0,
+  elapsed: 0,
+  backupObjects: null,
+  effects: [],
+  logs: [],
+  effectTimer: 0
+};
+
+const simToggleBtn = document.getElementById('sim-toggle-btn');
+const simResetBtn = document.getElementById('sim-reset-btn');
+const simHud = document.getElementById('sim-hud');
+
+function distToPolyline(px, py, points){
+  let minD = Infinity;
+  for(let i=0; i<points.length-1; i++){
+    const ax = points[i].x, ay = points[i].y;
+    const bx = points[i+1].x, by = points[i+1].y;
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx*dx + dy*dy;
+    let t = lenSq === 0 ? 0 : ((px - ax)*dx + (py - ay)*dy) / lenSq;
+    t = Math.max(0, Math.min(1, t));
+    const cx = ax + t*dx, cy = ay + t*dy;
+    const d = Math.hypot(px - cx, py - cy);
+    if(d < minD) minD = d;
+  }
+  return minD;
+}
+
+function getUnitTerrainStatus(x, y){
+  let inRiver = false;
+  let onHill = false;
+  let behindDefense = false;
+  for(const o of state.objects){
+    if(o.kind === 'terrain'){
+      const d = distToPolyline(x, y, o.points);
+      if(o.style === 'river' && d <= 20) inRiver = true;
+      if(o.style === 'hill' && d <= 34) onHill = true;
+    } else if(o.kind === 'arrow' && o.style === 'defense'){
+      const d = distToPolyline(x, y, o.points);
+      if(d <= 36) behindDefense = true;
+    }
+  }
+  return { inRiver, onHill, behindDefense };
+}
+
+function computeUnitTargetSupply(u, allUnits, supplyLines){
+  const cap = u.supplyCap !== undefined ? u.supplyCap : 1.0;
+  if(u.type === 'logistics' || u.type === 'hq'){
+    return Math.min(1.0, 0.85 * cap);
+  }
+
+  let bestSupply = 0.35;
+  supplyLines.forEach(sl => {
+    if(sl.side !== u.side) return;
+    const d = distToPolyline(u.x, u.y, sl.points);
+    if(d <= 95){
+      bestSupply = Math.max(bestSupply, 1.0);
+    } else if(d <= 280){
+      const ratio = 1.0 - ((d - 95) / 185) * 0.55;
+      bestSupply = Math.max(bestSupply, ratio);
+    }
+  });
+
+  allUnits.forEach(ally => {
+    if(ally.side !== u.side || ally.id === u.id || ally.manpower <= 0) return;
+    if(ally.type === 'logistics' || ally.type === 'hq'){
+      const d = Math.hypot(ally.x - u.x, ally.y - u.y);
+      const radius = ally.type === 'logistics' ? 190 : 140;
+      if(d <= radius){
+        const support = (ally.type === 'logistics' ? 1.0 : 0.88) * (1 - (d / radius) * 0.25);
+        bestSupply = Math.max(bestSupply, support);
+      }
+    }
+  });
+
+  return Math.max(0.25, Math.min(1.0, bestSupply * cap));
+}
+
+function getMatchupMultiplier(attacker, defender, dist){
+  let mult = 1.0;
+
+  if(attacker.type === 'antitank'){
+    if(defender.type === 'armor') mult *= 2.6;
+    else if(defender.type === 'mech') mult *= 2.0;
+    else if(defender.type === 'aviation') mult *= 0.2;
+    else mult *= 0.75;
+  }
+
+  if(attacker.type === 'aa'){
+    if(defender.type === 'aviation') mult *= 3.1;
+    else if(['infantry', 'recon', 'antitank', 'engineer', 'medical'].includes(defender.type)){
+      mult *= 2.1;
+    } else if(defender.type === 'armor'){
+      mult *= 0.35;
+    } else {
+      mult *= 1.1;
+    }
+  }
+
+  if(attacker.type === 'artillery'){
+    if(defender.type === 'aviation') mult *= 0.15;
+    else if(dist < 95) mult *= 0.45;
+    else mult *= 1.45;
+  }
+
+  if(defender.type === 'aviation' && attacker.type !== 'aa' && attacker.type !== 'aviation'){
+    mult *= 0.25;
+  }
+
+  if(attacker.type === 'aviation' && defender.type !== 'aa'){
+    mult *= 1.45;
+  }
+
+  return mult;
+}
+
+function assignOrdersToUnits(){
+  const units = state.objects.filter(o => o.kind === 'unit');
+  const arrows = state.objects.filter(o => o.kind === 'arrow' && (o.style === 'move' || o.style === 'attack'));
+
+  units.forEach(u => {
+    u.waypoints = null;
+    u.wpIndex = 0;
+    u.orderType = 'hold';
+    u.hitFlash = 0;
+    u.supplyLevel = 1.0;
+    u.notifiedFlags = {};
+
+    let bestArrow = null;
+    let bestDist = 95;
+    arrows.forEach(ar => {
+      if(ar.side !== u.side) return;
+      const startPt = ar.points[0];
+      const d = Math.hypot(u.x - startPt.x, u.y - startPt.y);
+      if(d < bestDist){
+        bestDist = d;
+        bestArrow = ar;
+      }
+    });
+
+    if(bestArrow){
+      u.waypoints = bestArrow.points.map(p => ({x:p.x, y:p.y}));
+      u.wpIndex = 1;
+      u.orderType = bestArrow.style;
+    }
+  });
+}
+
+function logSimEvent(text){
+  const timeStr = `${simState.elapsed.toFixed(1)}h`;
+  simState.logs.unshift(`[${timeStr}] ${text}`);
+  if(simState.logs.length > 70) simState.logs.pop();
+}
+
+function startSimulation(){
+  if(state.appMode !== 'sim'){
+    alert('현재 [작계편집용] 모드입니다. 상단에서 [시뮬레이션용] 모드로 전환한 뒤 실행하세요.');
+    return;
+  }
+  const units = state.objects.filter(o => o.kind === 'unit');
+  const blueUnits = units.filter(u => u.side === 'friendly');
+  const redUnits = units.filter(u => u.side === 'enemy');
+
+  if(blueUnits.length === 0 || redUnits.length === 0){
+    alert('시뮬레이션을 실행하려면 지도에 아군과 적군 부대를 각각 1개 이상 배치해야 합니다.');
+    return;
+  }
+
+  simState.backupObjects = JSON.parse(JSON.stringify(state.objects));
+  simState.running = true;
+  simState.elapsed = 0;
+  simState.effects = [];
+  simState.logs = [];
+  state.selectedId = null;
+  updateSelectionBar();
+
+  assignOrdersToUnits();
+  const scenNames = {'friendly-offensive':'아군공세', 'enemy-offensive':'적군공세', 'melee':'난전', 'custom':'사용자 작전'};
+  const scenLabel = scenNames[state.scenario] || '사용자 작전';
+  document.getElementById('hud-scenario').textContent = `[${scenLabel}]`;
+  logSimEvent(`${scenLabel} 개시 — 아군 ${blueUnits.length}개 제대 vs 적군 ${redUnits.length}개 제대`);
+
+  simToggleBtn.textContent = '⏹ 작전 중지/종료';
+  simToggleBtn.classList.remove('sim-run');
+  simToggleBtn.classList.add('sim-stop');
+  simResetBtn.style.display = 'inline-block';
+  simHud.classList.add('visible');
+
+  simState.lastTs = performance.now();
+  simState.rafId = requestAnimationFrame(simLoop);
+}
+
+function stopSimulation(showReport){
+  simState.running = false;
+  if(simState.rafId) cancelAnimationFrame(simState.rafId);
+  simToggleBtn.textContent = '▶ 작전 시뮬레이션';
+  simToggleBtn.classList.remove('sim-stop');
+  simToggleBtn.classList.add('sim-run');
+  render();
+  if(showReport) openResultReport();
+}
+
+function restoreInitialDeployment(){
+  if(simState.running) stopSimulation(false);
+  if(!simState.backupObjects) return;
+  state.objects = JSON.parse(JSON.stringify(simState.backupObjects));
+  simState.effects = [];
+  simHud.classList.remove('visible');
+  simResetBtn.style.display = 'none';
+  state.selectedId = null;
+  updateSelectionBar();
+  render();
+}
+
+simToggleBtn.addEventListener('click', () => {
+  if(simState.running) stopSimulation(true);
+  else startSimulation();
+});
+simResetBtn.addEventListener('click', restoreInitialDeployment);
+
+function simLoop(ts){
+  if(!simState.running) return;
+  const rawDt = Math.min(0.05, (ts - simState.lastTs) / 1000);
+  simState.lastTs = ts;
+
+  const speedMult = parseFloat(paramSpeed.value) || 1.0;
+  const dt = rawDt * speedMult;
+  simState.elapsed += dt;
+  simState.effectTimer += dt;
+
+  const supplyStrictness = parseFloat(paramSupply.value);
+  const volatility = (parseFloat(paramVolatility.value) || 0) / 100;
+  const terrainFactor = parseFloat(paramTerrain.value) || 1.0;
+  const lethality = parseFloat(paramLethality.value) || 1.0;
+
+  const units = state.objects.filter(o => o.kind === 'unit');
+  const supplyLines = state.objects.filter(o => o.kind === 'arrow' && o.style === 'supply');
+  const activeBlue = units.filter(u => u.side === 'friendly' && u.manpower > 0);
+  const activeRed = units.filter(u => u.side === 'enemy' && u.manpower > 0);
+
+  let anyCombat = false;
+
+  units.forEach(u => {
+    if(u.manpower <= 0) return;
+    if(u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - rawDt * 5);
+
+    const rawTargetSupply = computeUnitTargetSupply(u, units, supplyLines);
+    const adjustedTargetSupply = 1.0 - (1.0 - rawTargetSupply) * Math.min(1.5, supplyStrictness);
+    const clampedTarget = Math.max(0.25, Math.min(1.0, adjustedTargetSupply));
+    u.supplyLevel += (clampedTarget - u.supplyLevel) * Math.min(1, dt * 1.4);
+
+    if(u.supplyLevel < 0.55 && !u.notifiedFlags.lowSupply){
+      u.notifiedFlags.lowSupply = true;
+      logSimEvent(`⚠ ${u.side==='friendly'?'아군':'적군'} ${u.name || u.echelon} 보급선 이탈로 전투능력 저하 (${Math.round(u.supplyLevel*100)}%)`);
+    }
+
+    const terrain = getUnitTerrainStatus(u.x, u.y);
+    if(terrain.inRiver && !u.notifiedFlags.river && u.type !== 'aviation'){
+      u.notifiedFlags.river = true;
+      logSimEvent(`${u.side==='friendly'?'아군':'적군'} ${u.name || u.echelon} 도하 개시 (속도/방어 저하)`);
+    }
+    if(terrain.onHill && !u.notifiedFlags.hill && u.type !== 'aviation'){
+      u.notifiedFlags.hill = true;
+      logSimEvent(`${u.side==='friendly'?'아군':'적군'} ${u.name || u.echelon} 언덕 고지 점령`);
+    }
+
+    const enemies = u.side === 'friendly' ? activeRed : activeBlue;
+    let targetEnemy = null;
+    let targetDist = Infinity;
+
+    const engageRange = u.type === 'artillery' ? 245 : (u.type === 'aviation' ? 160 : (u.type === 'aa' ? 155 : 92));
+
+    if(u.type === 'aa'){
+      enemies.forEach(en => {
+        const d = Math.hypot(en.x - u.x, en.y - u.y);
+        if(en.type === 'aviation' && d <= engageRange && d < targetDist){
+          targetDist = d;
+          targetEnemy = en;
+        }
+      });
+    }
+    if(!targetEnemy){
+      enemies.forEach(en => {
+        const d = Math.hypot(en.x - u.x, en.y - u.y);
+        if(d < targetDist){
+          targetDist = d;
+          targetEnemy = en;
+        }
+      });
+    }
+
+    const isEngaged = targetEnemy && targetDist <= engageRange;
+
+    let moveSpeed = (UNIT_TYPES.find(t => t.key === u.type)?.speed || 45);
+    moveSpeed *= (0.45 + 0.55 * u.supplyLevel);
+    if(u.type !== 'aviation'){
+      if(terrain.inRiver) moveSpeed *= Math.max(0.35, 0.65 / terrainFactor);
+      if(terrain.onHill) moveSpeed *= 0.85;
+    }
+    if(isEngaged){
+      moveSpeed *= (u.type === 'artillery' ? 0.05 : 0.22);
+    }
+
+    if(u.waypoints && u.wpIndex < u.waypoints.length){
+      const wp = u.waypoints[u.wpIndex];
+      const dx = wp.x - u.x;
+      const dy = wp.y - u.y;
+      const dist = Math.hypot(dx, dy);
+      if(dist < 6){
+        u.wpIndex++;
+      } else {
+        u.x += (dx / dist) * moveSpeed * dt;
+        u.y += (dy / dist) * moveSpeed * dt;
+      }
+    } else if(u.orderType === 'attack' && targetEnemy && targetDist > (u.type === 'artillery' ? 175 : 54)){
+      const dx = targetEnemy.x - u.x;
+      const dy = targetEnemy.y - u.y;
+      u.x += (dx / targetDist) * moveSpeed * dt;
+      u.y += (dy / targetDist) * moveSpeed * dt;
+    }
+
+    if(isEngaged && targetEnemy){
+      anyCombat = true;
+      const enTerrain = getUnitTerrainStatus(targetEnemy.x, targetEnemy.y);
+      const swing = 1 + (Math.random() * 2 - 1) * volatility;
+
+      const supplyCombatMult = 0.2 + 0.8 * u.supplyLevel;
+      const matchupMult = getMatchupMultiplier(u, targetEnemy, targetDist);
+
+      let atkMult = u.combat * u.atk * swing * supplyCombatMult * matchupMult;
+      if(u.orderType === 'attack') atkMult *= 1.15;
+      if(u.type !== 'aviation'){
+        if(terrain.onHill) atkMult *= (1 + 0.25 * terrainFactor);
+        if(terrain.inRiver) atkMult *= Math.max(0.4, 1 - 0.35 * terrainFactor);
+      }
+
+      const defSupplyMult = 0.4 + 0.6 * (targetEnemy.supplyLevel !== undefined ? targetEnemy.supplyLevel : 1.0);
+      let defMult = targetEnemy.def * defSupplyMult;
+      if(targetEnemy.type !== 'aviation'){
+        if(enTerrain.onHill) defMult *= (1 + 0.35 * terrainFactor);
+        if(enTerrain.behindDefense) defMult *= (1 + 0.45 * terrainFactor);
+        if(enTerrain.inRiver) defMult *= Math.max(0.4, 1 - 0.4 * terrainFactor);
+      }
+
+      const effectiveSize = u.type === 'aviation' ? (u.manpower * 18) : u.manpower;
+      const rawPower = Math.sqrt(effectiveSize) * 4.2 * (atkMult / Math.max(0.3, defMult));
+      const scaleDivisor = targetEnemy.type === 'aviation' ? 26 : 1.0;
+      const casualty = (rawPower * lethality * dt * 3.1) / scaleDivisor;
+
+      const prevMp = targetEnemy.manpower;
+      targetEnemy.manpower = Math.max(0, targetEnemy.manpower - casualty);
+
+      if(Math.random() < 0.35) targetEnemy.hitFlash = 1.0;
+
+      if(simState.effectTimer > 0.14){
+        if(u.type === 'artillery'){
+          simState.effects.push({
+            type: 'artilleryArc',
+            side: u.side,
+            x1: u.x, y1: u.y,
+            x2: targetEnemy.x + (Math.random()-0.5)*22,
+            y2: targetEnemy.y + (Math.random()-0.5)*22,
+            life: 0.45
+          });
+          simState.effects.push({
+            type: 'burst',
+            x: targetEnemy.x + (Math.random()-0.5)*22,
+            y: targetEnemy.y + (Math.random()-0.5)*22,
+            radius: 28,
+            color: '#ff922b',
+            life: 0.5
+          });
+        } else if(u.type === 'aa'){
+          simState.effects.push({
+            type: 'aaFlak',
+            x1: u.x, y1: u.y,
+            x2: targetEnemy.x + (Math.random()-0.5)*18,
+            y2: targetEnemy.y + (Math.random()-0.5)*18,
+            life: 0.25
+          });
+        } else {
+          simState.effects.push({
+            type: 'tracer',
+            side: u.side,
+            x1: u.x + (Math.random()-0.5)*14,
+            y1: u.y + (Math.random()-0.5)*14,
+            x2: targetEnemy.x + (Math.random()-0.5)*16,
+            y2: targetEnemy.y + (Math.random()-0.5)*16,
+            life: 0.18
+          });
+          if(Math.random() < 0.25){
+            simState.effects.push({
+              type: 'burst',
+              x: targetEnemy.x + (Math.random()-0.5)*18,
+              y: targetEnemy.y + (Math.random()-0.5)*18,
+              life: 0.45
+            });
+          }
+        }
+      }
+
+      if(prevMp > 0 && targetEnemy.manpower <= 0){
+        const sideKor = targetEnemy.side === 'friendly' ? '아군' : '적군';
+        const destWord = targetEnemy.type === 'aviation' ? '전 기체 격추/궤멸!' : '전투불능(궤멸)!';
+        logSimEvent(`💥 ${sideKor} ${targetEnemy.name || targetEnemy.echelon} ${destWord}`);
+        simState.effects.push({
+          type: 'floatText',
+          x: targetEnemy.x,
+          y: targetEnemy.y - 24,
+          text: targetEnemy.type === 'aviation' ? '편대 격추!' : '부대 궤멸!',
+          color: '#ff6b6b',
+          life: 1.4
+        });
+      }
+    }
+  });
+
+  if(simState.effectTimer > 0.14) simState.effectTimer = 0;
+
+  simState.effects.forEach(ef => {
+    ef.life -= rawDt * 1.8;
+    if(ef.type === 'floatText') ef.y -= rawDt * 18;
+  });
+  simState.effects = simState.effects.filter(ef => ef.life > 0);
+
+  const blueGround = Math.round(activeBlue.filter(u => u.type !== 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const blueAir = Math.round(activeBlue.filter(u => u.type === 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const redGround = Math.round(activeRed.filter(u => u.type !== 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const redAir = Math.round(activeRed.filter(u => u.type === 'aviation').reduce((s, u) => s + u.manpower, 0));
+
+  document.getElementById('hud-time').textContent = `경과: ${simState.elapsed.toFixed(1)}h`;
+  document.getElementById('hud-blue-mp').textContent = `아군: ${blueGround.toLocaleString()}명` + (blueAir > 0 ? ` · ✈${blueAir}대` : '');
+  document.getElementById('hud-red-mp').textContent = `적군: ${redGround.toLocaleString()}명` + (redAir > 0 ? ` · ✈${redAir}대` : '');
+  document.getElementById('hud-status').textContent = anyCombat ? '⚔ 치열한 교전 중' : '기동 전개 중';
+
+  render();
+
+  const anyStillMoving = units.some(u => u.manpower > 0 && u.waypoints && u.wpIndex < u.waypoints.length);
+  if(activeBlue.length === 0 || activeRed.length === 0 || (!anyCombat && !anyStillMoving && simState.elapsed > 2.0) || simState.elapsed >= 38){
+    logSimEvent('작전 상황 종료 — 최종 전과 및 손실 인원 집계 완료');
+    stopSimulation(true);
+    return;
+  }
+
+  simState.rafId = requestAnimationFrame(simLoop);
+}
+
+// ---------- 작전 결과 보고서 (손실 인원 및 손실 대수 중심 출력 + 개편된 엔딩 멘트) ----------
+function openResultReport(){
+  if(!simState.backupObjects) return;
+  const initUnits = simState.backupObjects.filter(o => o.kind === 'unit');
+  const curUnits = state.objects.filter(o => o.kind === 'unit');
+
+  const initBlueG = Math.round(initUnits.filter(u => u.side === 'friendly' && u.type !== 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const initBlueA = Math.round(initUnits.filter(u => u.side === 'friendly' && u.type === 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const remBlueG = Math.round(curUnits.filter(u => u.side === 'friendly' && u.type !== 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const remBlueA = Math.round(curUnits.filter(u => u.side === 'friendly' && u.type === 'aviation').reduce((s, u) => s + u.manpower, 0));
+
+  const initRedG = Math.round(initUnits.filter(u => u.side === 'enemy' && u.type !== 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const initRedA = Math.round(initUnits.filter(u => u.side === 'enemy' && u.type === 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const remRedG = Math.round(curUnits.filter(u => u.side === 'enemy' && u.type !== 'aviation').reduce((s, u) => s + u.manpower, 0));
+  const remRedA = Math.round(curUnits.filter(u => u.side === 'enemy' && u.type === 'aviation').reduce((s, u) => s + u.manpower, 0));
+
+  const lossBlueG = Math.max(0, initBlueG - remBlueG);
+  const lossBlueA = Math.max(0, initBlueA - remBlueA);
+  const lossRedG = Math.max(0, initRedG - remRedG);
+  const lossRedA = Math.max(0, initRedA - remRedA);
+
+  const blueTotalInit = initBlueG + initBlueA * 50;
+  const blueTotalRem = remBlueG + remBlueA * 50;
+  const redTotalInit = initRedG + initRedA * 50;
+  const redTotalRem = remRedG + remRedA * 50;
+
+  const blueRate = blueTotalInit > 0 ? ((blueTotalRem / blueTotalInit) * 100).toFixed(1) : '0.0';
+  const redRate = redTotalInit > 0 ? ((redTotalRem / redTotalInit) * 100).toFixed(1) : '0.0';
+  const diff = parseFloat(blueRate) - parseFloat(redRate);
+
+  let verdict = '';
+  let subVerdict = '';
+
+  if(redTotalRem === 0 && blueTotalRem > 0){
+    verdict = `🏆 아군 완전 승리 — 적 방어선 붕괴 및 주력 섬멸 (${simState.elapsed.toFixed(1)}h)`;
+    subVerdict = '전 구역 작전 목표를 완수했으며 적 저항 거점이 완전히 소탕되었습니다.';
+  } else if(blueTotalRem === 0 && redTotalRem > 0){
+    verdict = `💀 아군 작전 실패 — 전 제대 전투력 상실 (${simState.elapsed.toFixed(1)}h)`;
+    subVerdict = '아군 주력이 궤멸되어 전선 유지가 불가능합니다. 병력 보충 및 작전 재수립이 필요합니다.';
+  } else if(diff > 15){
+    if(state.scenario === 'enemy-offensive'){
+      verdict = `🛡 아군 방어 대성공 — 적 공세 격퇴 (${simState.elapsed.toFixed(1)}h)`;
+      subVerdict = '적군의 대규모 공세를 성공적으로 저지하고 아군 주력 전력을 온전히 보존했습니다.';
+    } else {
+      verdict = `🎖 아군 전술 승리 — 주도권 장악 및 돌파 성공 (${simState.elapsed.toFixed(1)}h)`;
+      subVerdict = '교환비에서 압도적 우위를 점하며 유리한 전황을 확보했습니다.';
+    }
+  } else if(diff < -15){
+    if(state.scenario === 'friendly-offensive'){
+      verdict = `⚠ 아군 공세 돈좌 — 돌파 실패 및 피해 누적 (${simState.elapsed.toFixed(1)}h)`;
+      subVerdict = '적 방어선과 화력망을 뚫지 못하고 공격 제대에 막대한 손실이 발생했습니다.';
+    } else {
+      verdict = `🚨 전선 돌파 허용 — 적군 공세 우세 (${simState.elapsed.toFixed(1)}h)`;
+      subVerdict = '방어선이 붕괴되며 적군에게 작전 주도권을 내주었습니다.';
+    }
+  } else {
+    verdict = `⚖ 전선 교착 — 양측 막대한 출혈 소모전 (${simState.elapsed.toFixed(1)}h)`;
+    subVerdict = '어느 한쪽도 결정적 돌파구를 열지 못한 채 병력과 장비가 크게 소모되었습니다.';
+  }
+
+  document.getElementById('result-verdict').textContent = verdict;
+  document.getElementById('result-sub-verdict').textContent = subVerdict;
+
+  // 손실 인원 및 손실 대수 중심 비교 출력
+  let blueHtml =
+    `초기 병력: ${initBlueG.toLocaleString()}명<br>` +
+    `잔존 병력: <b>${remBlueG.toLocaleString()}명</b><br>` +
+    `손실 인원: <b style="color:#ff8b85;">-${lossBlueG.toLocaleString()}명</b>`;
+  if(initBlueA > 0){
+    blueHtml +=
+      `<hr style="border:none; border-top:1px dashed #3a4230; margin:5px 0;">` +
+      `초기 항공: ${initBlueA}대 · 잔존: <b>${remBlueA}대</b><br>` +
+      `손실 기체: <b style="color:#ff8b85;">-${lossBlueA}대</b>`;
+  }
+  blueHtml += `<div style="margin-top:4px; color:var(--ink-dim); font-size:11px;">(전력 보존율: ${blueRate}%)</div>`;
+
+  let redHtml =
+    `초기 병력: ${initRedG.toLocaleString()}명<br>` +
+    `잔존 병력: <b>${remRedG.toLocaleString()}명</b><br>` +
+    `손실 인원: <b style="color:#85c7ff;">-${lossRedG.toLocaleString()}명</b>`;
+  if(initRedA > 0){
+    redHtml +=
+      `<hr style="border:none; border-top:1px dashed #3a4230; margin:5px 0;">` +
+      `초기 항공: ${initRedA}대 · 잔존: <b>${remRedA}대</b><br>` +
+      `손실 기체: <b style="color:#85c7ff;">-${lossRedA}대</b>`;
+  }
+  redHtml += `<div style="margin-top:4px; color:var(--ink-dim); font-size:11px;">(전력 보존율: ${redRate}%)</div>`;
+
+  document.getElementById('report-blue-stats').innerHTML = blueHtml;
+  document.getElementById('report-red-stats').innerHTML = redHtml;
+
+  const logEl = document.getElementById('report-log');
+  logEl.innerHTML = simState.logs.map(l => `<div>${l}</div>`).join('') || '<div>교전 기록 없음</div>';
+
+  resultModal.classList.add('open');
 }
 
 // ---------- Pointer, Pan & Touch Interaction ----------
@@ -1321,6 +2702,7 @@ function saveHistory(){
   if(undoStack.length>60) undoStack.shift();
 }
 function undo(){
+  if(simState.running) return;
   if(!undoStack.length) return;
   state.objects = JSON.parse(undoStack.pop());
   state.selectedId = null;
@@ -1337,13 +2719,23 @@ function handlePointerStart(clientX, clientY){
     return;
   }
 
+  if(simState.running) return;
+
   const p = canvasPosFromClient(clientX, clientY);
   if(state.tool==='place-unit' && state.unitType){
     saveHistory();
-    state.objects.push({
+    const mp = Math.max(1, parseInt(specManpower.value, 10) || getDefaultCount(state.unitType, state.echelon));
+    const cVal = Math.max(0.1, parseFloat(specCombat.value) || 1.0);
+    const aVal = Math.max(0.1, parseFloat(specAttack.value) || 1.0);
+    const dVal = Math.max(0.1, parseFloat(specDefense.value) || 1.0);
+    const sVal = Math.max(0.1, parseFloat(specSupplyCap.value) || 1.0);
+
+    const newUnit = {
       id: nextId++, kind:'unit', x:p.x, y:p.y,
-      type:state.unitType, side:state.side, echelon:state.echelon, name:''
-    });
+      type:state.unitType, side:state.side, echelon:state.echelon, name:'',
+      manpower: mp, maxManpower: mp, combat: cVal, atk: aVal, def: dVal, supplyCap: sVal
+    };
+    state.objects.push(newUnit);
     render();
     return;
   }
@@ -1356,7 +2748,7 @@ function handlePointerStart(clientX, clientY){
     }
     return;
   }
-  if(['move-arrow','attack-arrow','defense-line'].includes(state.tool)){
+  if(['move-arrow','attack-arrow','defense-line','supply-line','river','hill'].includes(state.tool)){
     drawingPoints = [p];
     return;
   }
@@ -1388,7 +2780,7 @@ function handlePointerStart(clientX, clientY){
           hit.flip = !hit.flip;
           render();
           return;
-        } else {
+        } else if(hit.kind === 'unit' || hit.kind === 'text'){
           editObject(hit);
           return;
         }
@@ -1397,7 +2789,7 @@ function handlePointerStart(clientX, clientY){
       saveHistory();
       if(hit.kind==='unit' || hit.kind==='text'){
         dragging = {obj:hit, offX:p.x-hit.x, offY:p.y-hit.y};
-      } else if(hit.kind==='arrow'){
+      } else if(hit.kind==='arrow' || hit.kind==='terrain'){
         dragging = {obj:hit, startX:p.x, startY:p.y, origPoints:hit.points.map(pt=>({x:pt.x,y:pt.y}))};
       }
     } else if(!view.locked){
@@ -1425,7 +2817,10 @@ function handlePointerMove(clientX, clientY){
     if(Math.hypot(p.x-last.x, p.y-last.y) > 2){
       drawingPoints.push(p);
     }
-    const styleMap = {'move-arrow':'move','attack-arrow':'attack','defense-line':'defense'};
+    const styleMap = {
+      'move-arrow':'move','attack-arrow':'attack','defense-line':'defense',
+      'supply-line':'supply','river':'river','hill':'hill'
+    };
     const style = styleMap[state.tool];
     const autoFlip = (style === 'defense') ? computeDefenseAutoFlip(drawingPoints, state.side) : false;
     previewObj = {points:drawingPoints, side:state.side, style:style, flip:autoFlip};
@@ -1437,7 +2832,7 @@ function handlePointerMove(clientX, clientY){
     if(o.kind==='unit' || o.kind==='text'){
       o.x = p.x - dragging.offX;
       o.y = p.y - dragging.offY;
-    } else if(o.kind==='arrow'){
+    } else if(o.kind==='arrow' || o.kind==='terrain'){
       const dx = p.x-dragging.startX, dy = p.y-dragging.startY;
       o.points = dragging.origPoints.map(pt=>({x:pt.x+dx, y:pt.y+dy}));
     }
@@ -1456,17 +2851,29 @@ function handlePointerEnd(clientX, clientY){
       const last = drawingPoints[drawingPoints.length-1];
       if(Math.hypot(p.x-last.x,p.y-last.y) > 0.5) drawingPoints.push(p);
     }
-    const styleMap = {'move-arrow':'move','attack-arrow':'attack','defense-line':'defense'};
+    const isTerrain = (state.tool === 'river' || state.tool === 'hill');
+    const styleMap = {
+      'move-arrow':'move','attack-arrow':'attack','defense-line':'defense',
+      'supply-line':'supply','river':'river','hill':'hill'
+    };
     const style = styleMap[state.tool];
     if(drawingPoints.length>=2 && pathLength(drawingPoints)>6){
       saveHistory();
-      const autoFlip = (style === 'defense') ? computeDefenseAutoFlip(drawingPoints, state.side) : false;
-      state.objects.push({
-        id: nextId++, kind:'arrow',
-        points: drawingPoints,
-        side: state.side, style: style,
-        flip: autoFlip
-      });
+      if(isTerrain){
+        state.objects.push({
+          id: nextId++, kind:'terrain',
+          points: drawingPoints,
+          style: style
+        });
+      } else {
+        const autoFlip = (style === 'defense') ? computeDefenseAutoFlip(drawingPoints, state.side) : false;
+        state.objects.push({
+          id: nextId++, kind:'arrow',
+          points: drawingPoints,
+          side: state.side, style: style,
+          flip: autoFlip
+        });
+      }
     }
     drawingPoints = null;
     previewObj = null;
@@ -1480,6 +2887,7 @@ function editObject(hit){
   if(hit.kind==='unit'){
     const name = prompt('부대명을 입력하세요 (비워두면 삭제됨):', hit.name||'');
     if(name!==null) hit.name = name;
+    syncSpecPanel();
   } else if(hit.kind==='text'){
     const txt = prompt('텍스트 수정:', hit.text);
     if(txt!==null) hit.text = txt;
@@ -1595,8 +3003,9 @@ window.addEventListener('touchend', e => {
 // Keyboard shortcuts
 window.addEventListener('keydown', e=>{
   if(document.activeElement.tagName==='INPUT' || document.activeElement.tagName==='SELECT') return;
-  if(e.key === 'Escape' && tutorialModal.classList.contains('open')){
+  if(e.key === 'Escape'){
     tutorialModal.classList.remove('open');
+    resultModal.classList.remove('open');
     return;
   }
   if(e.code === 'Space'){
@@ -1608,7 +3017,7 @@ window.addEventListener('keydown', e=>{
     undo();
     return;
   }
-  if((e.key==='Delete' || e.key==='Backspace') && state.selectedId!==null){
+  if((e.key==='Delete' || e.key==='Backspace') && state.selectedId!==null && !simState.running){
     saveHistory();
     state.objects = state.objects.filter(o=>o.id!==state.selectedId);
     state.selectedId = null;
@@ -1623,9 +3032,11 @@ window.addEventListener('keyup', e=>{
   }
 });
 
-fitCanvasToScreen();
+// 초기 실행 시 '작계편집용' 모드 우선 및 '아군공세' 기본 시나리오 자동 로드
+loadScenarioPreset('friendly-offensive', true);
+setAppMode('editor');
+syncSpecPanel();
 updateStatusLabel();
-render();
 </script>
 </body>
 </html>
