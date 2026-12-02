@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>작전계획 시뮬레이터 v3</title>
+<title>작전계획 시뮬레이터 v5</title>
 <style>
   :root{
     --bg-deep:#14170f;
@@ -449,15 +449,31 @@
 
     #sidebar{
       top:auto; left:0; right:0; bottom:0;
-      width:100%; max-height:48dvh;
+      width:100%; max-height:42dvh;
       border-radius:14px 14px 0 0;
       border-left:none; border-right:none; border-bottom:none;
       border-top:2px solid var(--amber);
-      padding:8px 12px 16px;
+      padding:6px 12px 14px;
+      overflow-y:auto;
       transform:translateY(0);
     }
     #sidebar.collapsed{
-      transform:translateY(calc(100% - 40px));
+      height:40px;
+      max-height:40px;
+      min-height:40px;
+      padding:0 12px;
+      overflow:hidden !important;
+      transform:translateY(0);
+      display:flex;
+      align-items:center;
+    }
+    #sidebar.collapsed > :not(#drawer-toggle){
+      display:none !important;
+    }
+    #sidebar.collapsed #drawer-toggle{
+      padding:0;
+      height:100%;
+      align-items:center;
     }
     #drawer-toggle{
       display:flex; align-items:center; justify-content:space-between;
@@ -479,7 +495,17 @@
       margin-bottom:0; padding:5px 4px; gap:3px; font-size:11px;
     }
     #sim-panel{
-      top:48px; right:6px; width:240px; max-height:52dvh; font-size:11px;
+      top:auto; left:8px; right:8px; bottom:48px;
+      width:auto; max-height:34dvh;
+      font-size:11px; padding:8px 10px;
+      border-color:var(--olive-bright);
+    }
+    #sim-panel.collapsed{
+      transform:translateY(calc(100% + 60px));
+    }
+    #sim-panel-toggle{
+      top:auto !important; left:8px !important; bottom:48px !important;
+      padding:5px 9px; font-size:11px;
     }
     #zoom-controls{ bottom:48px; right:8px; }
     #lock-toast{ bottom:50px; }
@@ -827,17 +853,18 @@ function applyTransform(){
 
 function fitCanvasToScreen(){
   const isMobile = window.innerWidth <= 860;
-  const topOffset = 48;
+  const topOffset = isMobile ? 68 : 48;
+  const bottomOffset = isMobile ? 48 : 12;
   const leftOffset = isMobile ? 0 : 242;
   const rightOffset = (isMobile || state.appMode !== 'sim') ? 0 : 280;
   const availW = Math.max(260, window.innerWidth - leftOffset - rightOffset);
-  const availH = window.innerHeight - topOffset;
+  const availH = Math.max(220, window.innerHeight - topOffset - bottomOffset);
 
   const sx = (availW - 20) / W;
   const sy = (availH - 20) / H;
   view.scale = Math.max(0.2, Math.min(sx, sy, 1));
   view.tx = leftOffset + (availW - W * view.scale) / 2;
-  view.ty = topOffset + (availH - H * view.scale) / 2;
+  view.ty = topOffset + Math.max(0, (availH - H * view.scale) / 2);
   applyTransform();
 }
 
@@ -926,6 +953,9 @@ function setAppMode(newMode){
     simPanel.classList.add('collapsed');
     simPanelToggle.classList.remove('visible');
     simHud.classList.remove('visible');
+  } else if(window.innerWidth <= 860){
+    simPanel.classList.add('collapsed');
+    simPanelToggle.classList.add('visible');
   } else {
     simPanel.classList.remove('collapsed');
     simPanelToggle.classList.remove('visible');
@@ -1265,10 +1295,7 @@ UNIT_TYPES.forEach(u => {
     document.querySelectorAll('.tool-btn').forEach(b=>b.classList.remove('active'));
     syncSpecPanel();
     updateStatusLabel();
-    if(window.innerWidth <= 860){
-      sidebar.classList.add('collapsed');
-      drawerArrow.textContent = '▲ 펼치기';
-    }
+
   });
   paletteEl.appendChild(btn);
   drawUnitSymbol(mini.getContext('2d'), 22, 15, 0.55, u.key, state.side, null, true);
