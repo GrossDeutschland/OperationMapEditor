@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>작전계획 시뮬레이터 v5</title>
+<title>작전계획 시뮬레이터 v6</title>
 <style>
   :root{
     --bg-deep:#14170f;
@@ -113,6 +113,33 @@
   }
   label.field{ font-size:11px; color:var(--ink-dim); display:flex; align-items:center; gap:5px;}
 
+
+
+  /* 병력 대비 지도 크기 비율 슬라이더 */
+  .ratio-control{
+    display:flex; align-items:center; gap:5px;
+    background:rgba(15, 18, 11, 0.85);
+    border:1px solid var(--line);
+    border-radius:5px;
+    padding:3px 8px;
+    font-size:11px;
+    color:var(--ink);
+  }
+  .ratio-control label{
+    color:var(--olive-bright);
+    font-weight:700;
+    white-space:nowrap;
+  }
+  .ratio-control input[type=range]{
+    width:82px;
+    margin:0;
+  }
+  .ratio-control span{
+    color:var(--amber);
+    font-weight:700;
+    min-width:34px;
+    text-align:right;
+  }
 
   /* 작계편집용 / 시뮬레이션용 모드 토글 */
   .mode-group{
@@ -441,10 +468,15 @@
 
   /* 모바일 최적화 */
   @media (max-width: 860px){
-    #topbar{ padding:6px 8px; gap:4px; }
+    #topbar{
+      padding:5px 8px; gap:4px;
+      max-height:24dvh; overflow-y:auto;
+    }
     #topbar h1{ font-size:12px; letter-spacing:0.4px; }
     .credit-tag{ font-size:9px; }
     .btn{ padding:5px 7px; font-size:11px; }
+    .ratio-control{ padding:3px 6px; font-size:10.5px; flex:1 1 auto; justify-content:space-between; }
+    .ratio-control input[type=range]{ width:95px; flex:1; max-width:140px; }
     #pc-hide-btn, #pc-sidebar-toggle{ display:none !important; }
 
     #sidebar{
@@ -535,6 +567,13 @@
       </select>
     </label>
     <input type="file" id="bg-file" accept="image/*" style="display:none;">
+
+    <!-- 병력 대비 지도 크기 조정 슬라이드바 -->
+    <div class="ratio-control" title="지도의 실제 축척(병력·화살표·사거리 대비 지도 크기)을 조정합니다">
+      <label for="map-ratio-slider">지도축척</label>
+      <input type="range" id="map-ratio-slider" min="0.4" max="2.5" step="0.05" value="1.0">
+      <span id="map-ratio-val">1.00x</span>
+    </div>
 
     <!-- 작계편집용 / 시뮬레이션용 모드 전환 버튼 -->
     <div class="mode-group" id="mode-switch-group">
@@ -799,7 +838,7 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const wrap = document.getElementById('canvas-wrap');
 const stage = document.getElementById('canvas-stage');
-const W = canvas.width, H = canvas.height;
+let W = canvas.width, H = canvas.height;
 
 const COLORS = {
   friendly: '#3d7ec2',
@@ -853,7 +892,8 @@ function applyTransform(){
 
 function fitCanvasToScreen(){
   const isMobile = window.innerWidth <= 860;
-  const topOffset = isMobile ? 68 : 48;
+  const topBarEl = document.getElementById('topbar');
+  const topOffset = (topBarEl ? topBarEl.offsetHeight : (isMobile ? 76 : 48)) + 4;
   const bottomOffset = isMobile ? 48 : 12;
   const leftOffset = isMobile ? 0 : 242;
   const rightOffset = (isMobile || state.appMode !== 'sim') ? 0 : 280;
@@ -967,6 +1007,19 @@ function setAppMode(newMode){
 document.getElementById('mode-editor-btn').addEventListener('click', () => setAppMode('editor'));
 document.getElementById('mode-sim-btn').addEventListener('click', () => setAppMode('sim'));
 
+
+function getUnitScale(){
+  return 1 / (state.mapRatio || 1.0);
+}
+
+const mapRatioSlider = document.getElementById('map-ratio-slider');
+const mapRatioVal = document.getElementById('map-ratio-val');
+mapRatioSlider.addEventListener('input', () => {
+  state.mapRatio = parseFloat(mapRatioSlider.value) || 1.0;
+  mapRatioVal.textContent = `${state.mapRatio.toFixed(2)}x`;
+  render();
+});
+
 // ---------- App State & 3대 작전 시나리오 프리셋 ----------
 let state = {
   bgMode: 'grid',
@@ -976,6 +1029,7 @@ let state = {
   tool: 'select',
   unitType: null,
   appMode: 'editor', // 'editor' (작계편집용 우선) | 'sim' (시뮬레이션용)
+  mapRatio: 1.0, // 병력 대비 지도 크기 배율
   scenario: 'friendly-offensive', // 'friendly-offensive' | 'enemy-offensive' | 'melee' | 'custom'
   objects: [],
   selectedId: null,
@@ -1391,14 +1445,26 @@ const bgSelect = document.getElementById('bg-select');
 const bgFile = document.getElementById('bg-file');
 bgSelect.addEventListener('change', ()=>{
   state.bgMode = bgSelect.value;
-  if(state.bgMode==='image'){ bgFile.click(); }
+  if(state.bgMode==='image'){ bgFile.value = ''; bgFile.click(); }
   else { render(); }
 });
 bgFile.addEventListener('change', ()=>{
   const f = bgFile.files[0];
   if(!f) return;
   const img = new Image();
-  img.onload = ()=>{ state.bgImage = img; render(); };
+  img.onload = ()=>{
+    state.bgImage = img;
+    state.bgMode = 'image';
+    bgSelect.value = 'image';
+    const natW = img.naturalWidth || img.width || 1400;
+    const natH = img.naturalHeight || img.height || 900;
+    canvas.width = natW;
+    canvas.height = natH;
+    W = natW;
+    H = natH;
+    fitCanvasToScreen();
+    render();
+  };
   img.src = URL.createObjectURL(f);
 });
 
@@ -1451,10 +1517,7 @@ function drawImageBg(){
   ctx.fillStyle = COLORS.paper;
   ctx.fillRect(0,0,W,H);
   if(state.bgImage){
-    const img = state.bgImage;
-    const scale = Math.max(W/img.width, H/img.height);
-    const dw = img.width*scale, dh = img.height*scale;
-    ctx.drawImage(img, (W-dw)/2, (H-dh)/2, dw, dh);
+    ctx.drawImage(state.bgImage, 0, 0, W, H);
   }
 }
 
@@ -1463,21 +1526,22 @@ function drawRiver(points){
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const sc = getUnitScale();
   ctx.strokeStyle = 'rgba(214, 198, 165, 0.9)';
-  ctx.lineWidth = 28;
+  ctx.lineWidth = 28 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
 
   ctx.strokeStyle = 'rgba(56, 134, 196, 0.85)';
-  ctx.lineWidth = 20;
+  ctx.lineWidth = 20 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
 
   ctx.strokeStyle = 'rgba(186, 226, 255, 0.7)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([14, 12]);
+  ctx.lineWidth = 3 * sc;
+  ctx.setLineDash([14 * sc, 12 * sc]);
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
@@ -1489,21 +1553,22 @@ function drawHill(points){
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const sc = getUnitScale();
   ctx.strokeStyle = 'rgba(143, 114, 69, 0.35)';
-  ctx.lineWidth = 64;
+  ctx.lineWidth = 64 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
 
   ctx.strokeStyle = 'rgba(133, 102, 54, 0.45)';
-  ctx.lineWidth = 38;
+  ctx.lineWidth = 38 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
 
   ctx.strokeStyle = 'rgba(97, 72, 34, 0.8)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 5]);
+  ctx.lineWidth = 2 * sc;
+  ctx.setLineDash([6 * sc, 5 * sc]);
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
@@ -1517,28 +1582,29 @@ function drawSupplyLine(points, side){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  const sc = getUnitScale();
   ctx.strokeStyle = side === 'friendly' ? 'rgba(61, 126, 194, 0.14)' : 'rgba(214, 73, 64, 0.14)';
-  ctx.lineWidth = 34;
+  ctx.lineWidth = 34 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.lineWidth = 6;
-  ctx.setLineDash([10, 8]);
+  ctx.lineWidth = 6 * sc;
+  ctx.setLineDash([10 * sc, 8 * sc]);
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
 
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3.2;
-  ctx.setLineDash([10, 8]);
+  ctx.lineWidth = 3.2 * sc;
+  ctx.setLineDash([10 * sc, 8 * sc]);
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
 
   ctx.setLineDash([]);
-  const samples = resampleByDistance(points, 85);
+  const samples = resampleByDistance(points, 85 * sc);
   samples.forEach(s => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(s.pos.x - 4.5, s.pos.y - 4.5, 9, 9);
@@ -1878,14 +1944,15 @@ function drawMoveArrow(points, side){
   const dir = vnorm(vsub(points[n-1], points[Math.max(0,n-2)]));
   const ang = Math.atan2(dir.y, dir.x);
   const tip = points[n-1];
-  const headLen = 18;
+  const sc = getUnitScale();
+  const headLen = 18 * sc;
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-  ctx.lineWidth = 7.5;
+  ctx.lineWidth = 7.5 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
@@ -1898,7 +1965,7 @@ function drawMoveArrow(points, side){
   ctx.stroke();
 
   ctx.strokeStyle = lineColor;
-  ctx.lineWidth = 3.8;
+  ctx.lineWidth = 3.8 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
@@ -1917,9 +1984,10 @@ function drawAttackArrow(points, side){
   const borderColor = side==='friendly' ? COLORS.friendlyDark : COLORS.enemyDark;
   const fill = side==='friendly' ? COLORS.friendly : COLORS.enemy;
   const total = pathLength(points) || 1;
-  const bodyW = 10;
-  const headLen = Math.min(36, total*0.4);
-  const headW = 22;
+  const sc = getUnitScale();
+  const bodyW = 10 * sc;
+  const headLen = Math.min(36 * sc, total*0.4);
+  const headW = 22 * sc;
   const dStart = Math.max(0, total-headLen);
 
   const samples = resampleByDistance(points, Math.max(4, total/40));
@@ -1954,7 +2022,7 @@ function drawAttackArrow(points, side){
   ctx.closePath();
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-  ctx.lineWidth = 5.5;
+  ctx.lineWidth = 5.5 * sc;
   ctx.stroke();
 
   ctx.fillStyle = fill;
@@ -1968,7 +2036,8 @@ function drawAttackArrow(points, side){
 function drawDefenseLine(points, side, flip){
   if(points.length<2) return;
   const lineColor = side==='friendly' ? COLORS.friendlyLine : COLORS.enemyLine;
-  const samples = resampleByDistance(points, 22);
+  const sc = getUnitScale();
+  const samples = resampleByDistance(points, 22 * sc);
   const dirSign = flip ? -1 : 1;
 
   ctx.save();
@@ -1976,7 +2045,7 @@ function drawDefenseLine(points, side, flip){
   ctx.lineJoin = 'round';
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-  ctx.lineWidth = 7.5;
+  ctx.lineWidth = 7.5 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
@@ -1985,12 +2054,12 @@ function drawDefenseLine(points, side, flip){
     const perp = Math.atan2(s.tangent.y, s.tangent.x) + (Math.PI/2) * dirSign;
     ctx.beginPath();
     ctx.moveTo(s.pos.x, s.pos.y);
-    ctx.lineTo(s.pos.x + 13 * Math.cos(perp), s.pos.y + 13 * Math.sin(perp));
+    ctx.lineTo(s.pos.x + (13 * sc) * Math.cos(perp), s.pos.y + (13 * sc) * Math.sin(perp));
     ctx.stroke();
   });
 
   ctx.strokeStyle = lineColor;
-  ctx.lineWidth = 3.8;
+  ctx.lineWidth = 3.8 * sc;
   ctx.beginPath();
   traceSmoothPath(ctx, points);
   ctx.stroke();
@@ -1999,7 +2068,7 @@ function drawDefenseLine(points, side, flip){
     const perp = Math.atan2(s.tangent.y, s.tangent.x) + (Math.PI/2) * dirSign;
     ctx.beginPath();
     ctx.moveTo(s.pos.x, s.pos.y);
-    ctx.lineTo(s.pos.x + 13 * Math.cos(perp), s.pos.y + 13 * Math.sin(perp));
+    ctx.lineTo(s.pos.x + (13 * sc) * Math.cos(perp), s.pos.y + (13 * sc) * Math.sin(perp));
     ctx.stroke();
   });
   ctx.restore();
@@ -2039,14 +2108,14 @@ function render(){
 
   state.objects.forEach(o=>{
     if(o.kind==='unit'){
-      drawUnitSymbol(ctx, o.x, o.y, 1, o.type, o.side, {name:o.name, echelon:o.echelon}, false, o);
+      drawUnitSymbol(ctx, o.x, o.y, getUnitScale(), o.type, o.side, {name:o.name, echelon:o.echelon}, false, o);
     }
   });
 
   state.objects.forEach(o=>{
     if(o.kind==='text'){
       ctx.save();
-      ctx.font = 'bold 20px Consolas, "Malgun Gothic", monospace';
+      ctx.font = `bold ${Math.round(20 * getUnitScale())}px Consolas, "Malgun Gothic", monospace`;
       ctx.textAlign = 'left';
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(255,255,255,0.88)';
@@ -2131,13 +2200,15 @@ function render(){
 }
 
 function getBBox(o){
-  if(o.kind==='unit') return {x:o.x-34,y:o.y-30,w:68,h:92};
+  const sc = getUnitScale();
+  if(o.kind==='unit') return {x:o.x-34*sc,y:o.y-30*sc,w:68*sc,h:84*sc};
   if(o.kind==='text'){
-    ctx.font = 'bold 20px Consolas, "Malgun Gothic", monospace';
-    return {x:o.x-2,y:o.y-20,w:ctx.measureText(o.text).width+4,h:26};
+    const fz = Math.round(20 * sc);
+    ctx.font = `bold ${fz}px Consolas, "Malgun Gothic", monospace`;
+    return {x:o.x-2,y:o.y-fz,w:ctx.measureText(o.text).width+4,h:fz+6};
   }
   if(o.kind==='arrow' || o.kind==='terrain'){
-    const pad = o.kind==='terrain' ? 24 : 16;
+    const pad = (o.kind==='terrain' ? 24 : 16) * sc;
     const xs=o.points.map(p=>p.x), ys=o.points.map(p=>p.y);
     const minX=Math.min(...xs)-pad, maxX=Math.max(...xs)+pad;
     const minY=Math.min(...ys)-pad, maxY=Math.max(...ys)+pad;
@@ -2197,11 +2268,12 @@ function getUnitTerrainStatus(x, y){
   for(const o of state.objects){
     if(o.kind === 'terrain'){
       const d = distToPolyline(x, y, o.points);
-      if(o.style === 'river' && d <= 20) inRiver = true;
-      if(o.style === 'hill' && d <= 34) onHill = true;
+      const sc = getUnitScale();
+      if(o.style === 'river' && d <= 20 * sc) inRiver = true;
+      if(o.style === 'hill' && d <= 34 * sc) onHill = true;
     } else if(o.kind === 'arrow' && o.style === 'defense'){
       const d = distToPolyline(x, y, o.points);
-      if(d <= 36) behindDefense = true;
+      if(d <= 36 * getUnitScale()) behindDefense = true;
     }
   }
   return { inRiver, onHill, behindDefense };
@@ -2432,7 +2504,8 @@ function simLoop(ts){
     let targetEnemy = null;
     let targetDist = Infinity;
 
-    const engageRange = u.type === 'artillery' ? 245 : (u.type === 'aviation' ? 160 : (u.type === 'aa' ? 155 : 92));
+    const sc = getUnitScale();
+    const engageRange = (u.type === 'artillery' ? 245 : (u.type === 'aviation' ? 160 : (u.type === 'aa' ? 155 : 92))) * sc;
 
     if(u.type === 'aa'){
       enemies.forEach(en => {
@@ -2455,7 +2528,7 @@ function simLoop(ts){
 
     const isEngaged = targetEnemy && targetDist <= engageRange;
 
-    let moveSpeed = (UNIT_TYPES.find(t => t.key === u.type)?.speed || 45);
+    let moveSpeed = (UNIT_TYPES.find(t => t.key === u.type)?.speed || 45) * sc;
     moveSpeed *= (0.45 + 0.55 * u.supplyLevel);
     if(u.type !== 'aviation'){
       if(terrain.inRiver) moveSpeed *= Math.max(0.35, 0.65 / terrainFactor);
@@ -2476,7 +2549,7 @@ function simLoop(ts){
         u.x += (dx / dist) * moveSpeed * dt;
         u.y += (dy / dist) * moveSpeed * dt;
       }
-    } else if(u.orderType === 'attack' && targetEnemy && targetDist > (u.type === 'artillery' ? 175 : 54)){
+    } else if(u.orderType === 'attack' && targetEnemy && targetDist > (u.type === 'artillery' ? 175 : 54) * sc){
       const dx = targetEnemy.x - u.x;
       const dy = targetEnemy.y - u.y;
       u.x += (dx / targetDist) * moveSpeed * dt;
